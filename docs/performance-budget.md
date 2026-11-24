@@ -105,6 +105,30 @@ descartados son indicativos, no benchmarks de hardware. El Engineering Mode
 (`F3`) reporta estos números en vivo con datos reales del frame loop y de la
 simulación; no hay métricas falsas.
 
+## Render en móvil emulado
+
+Presupuesto para el perfil reproducible `--mobile`: Chromium con ventana sobre Apple M3 (ANGLE/Metal),
+390×844 y 844×390 CSS, DPR de dispositivo 3, CPU 4× por CDP. Los valores de la tabla corresponden a la corrida
+experimental sin MSAA de `medium` táctil en práctica (20 s después de 3 s de calentamiento), no a teléfonos físicos.
+Ver el [antes y después por preset](PERFORMANCE_REPORT.md#móvil-emulado-antes-y-después-de-quitar-msaa-en-medium-táctil).
+
+| Métrica de `medium` táctil | Objetivo | Medido vertical | Medido horizontal |
+| --- | --- | --- | --- |
+| Frame rate / rAF p95 | 60 fps nominales; p95 ≤ 18.5 ms a 60 Hz | 60.0 fps / 17.6 ms | 59.7 fps / 17.6 ms |
+| rAF p50 / p95 / p99 | — | 16.7 / 17.6 / 17.7 ms | 16.7 / 17.6 / 17.7 ms |
+| CPU `renderGame` p50 / p95 / p99 | p95 ≤ 6 ms en este perfil | 3.4 / 5.3 / 6.2 ms | 2.5 / 4.7 / 5.9 ms |
+| Draw calls / triángulos | ≤ 30 draws y ≤ 50 000 triángulos en esta escena de práctica | 22 / 47 792 | 21 / 47 678 |
+| Canvas / target de HalfFloat | ≤ 540 000 píxeles de canvas; ≤ 4 MiB estimados por target (sin MSAA) | 499×1081 / 3.57 MiB | 1081×499 / 3.57 MiB |
+
+`medium` conserva 4× MSAA también en móvil: se rechazó el ahorro de memoria para preservar la calidad de
+los bordes, ya que el p95 de rAF fue de 17.6 ms con y sin MSAA en ambas orientaciones. El objetivo de ≤ 4 MiB
+por target era del experimento sin MSAA y no aplica al preset restaurado; con 4× MSAA, la corrida «Antes»
+estimó 14.28 MiB por target en ambas orientaciones.
+
+Draw calls, triángulos y dimensiones son del último frame. El presupuesto de memoria cubre un solo target
+(color + profundidad), no la VRAM total. Los 60 fps son un objetivo para navegador sin plugins, no una garantía
+en móviles reales ni durante combates más pesados.
+
 ## Simulación
 
 | Métrica | Presupuesto | Cómo se garantiza |
@@ -120,7 +144,8 @@ simulación; no hay métricas falsas.
 |---|---|---|
 | Draw calls, triángulos y payload del pase de arte | `medido` | Chromium con SwiftShader a DPR 1 y tamaños de `dist/`, como se detalla arriba. |
 | Overflow nativo hasta oleada 30 | `medido` | Carga sintética en release; ver [resultados](benchmark-results.md). |
-| FPS con GPU real | `no medido` | Registrar FPS y p95 de frame time con aceleración habilitada durante combates por sector. |
+| FPS con GPU real | `medido en Apple M3` | Práctica en sector 1 con Chromium con ventana; ver el [informe](PERFORMANCE_REPORT.md). No cubre combates por sector. |
+| Móvil emulado | `medido` | Perfil táctil vertical y horizontal, DPR 3 y CPU 4×; GPU del anfitrión. |
 | Móvil físico | `no medido` | Probar sesiones táctiles en iOS y Android y registrar modelo, navegador, frame time y ticks descartados. |
 | DPR 1.5–2 | `no medido` | Verificar el DPR efectivo del canvas y medir frame time en medium a 1.5 y high a 2. |
 | Playtest humano de los tres sectores | `no medido` | Observar a jugadores completar cada sector y anotar derrotas, tiempos y problemas de lectura. |

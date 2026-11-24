@@ -1,5 +1,6 @@
 // Uso: bun scripts/measure-frames.mjs [--label before] [--presets low,medium,high] [--seconds 20]
-//        [--viewport 1600x900] [--dsf 2] [--soak 0] [--headless]
+//        [--viewport 1600x900 | --mobile] [--dsf 2] [--soak 0] [--headless]
+// --mobile: 390x844 y 844x390, DPR 3 salvo --dsf, táctil y CPU 4× solo durante la muestra.
 //
 // Mide el costo real de un frame por preset con una partida guionada de práctica (semilla fija,
 // movimiento y disparo por eventos de teclado y mouse). Pensado para Chromium CON ventana en un equipo
@@ -22,8 +23,14 @@ const label = String(arg('label', 'run'));
 const presets = String(arg('presets', 'low,medium,high')).split(',');
 const seconds = Number(arg('seconds', 20));
 const soakSeconds = Number(arg('soak', 0));
+const mobile = arg('mobile', false) === true;
+if (mobile && arg('viewport', false)) throw new Error('--mobile ya fija ambos viewports; no combinar con --viewport.');
 const [width, height] = String(arg('viewport', '1600x900')).split('x').map(Number);
-const deviceScaleFactor = Number(arg('dsf', 2));
+const deviceScaleFactor = Number(arg('dsf', mobile ? 3 : 2));
+const profiles = mobile ? [
+  { name: 'mobile-portrait', viewport: { width: 390, height: 844 }, cpuThrottleRate: 4 },
+  { name: 'mobile-landscape', viewport: { width: 844, height: 390 }, cpuThrottleRate: 4 },
+] : [{ name: 'desktop', viewport: { width, height }, cpuThrottleRate: 1 }];
 const headless = arg('headless', false) === true;
 const root = resolve('dist');
 
@@ -53,17 +60,21 @@ function percentile(sorted, p) {
 }
 const round = (value, digits = 2) => (value === null ? null : Number(value.toFixed(digits)));
 
-/** Memoria estimada del composer de bloom (HalfFloat RGBA = 8 B/px por muestra + profundidad 4 B/px). */
-function composerMegabytes(canvasWidth, canvasHeight, samples) {
-  if (samples === 0) return 0;
-  return round((canvasWidth * canvasHeight * (8 + 4) * samples) / 1024 / 1024, 0);
+/** MiB de un target activo del composer: HalfFloat RGBA (8 B) + profundidad (4 B) por muestra. */
+function composerMegabytes(target) {
+  if (!target) return 0;
+  return round((target.width * target.height * (8 + 4) * Math.max(1, target.samples)) / 1024 / 1024);
 }
 
-async function runPreset(browser, preset) {
+async function runPreset(browser, profile, preset) {
+  const { viewport, cpuThrottleRate } = profile;
+  const { width, height } = viewport;
   const context = await browser.newContext({
-    viewport: { width, height }, deviceScaleFactor, hasTouch: false,
+    viewport, deviceScaleFactor, isMobile: mobile, hasTouch: mobile,
+    ...(mobile ? { screen: viewport } : {}),
   });
   const page = await context.newPage();
+  const cdp = mobile ? await context.newCDPSession(page) : null;
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
@@ -80,7 +91,13 @@ async function runPreset(browser, preset) {
   }, preset);
   await page.goto(url);
   await page.waitForFunction(() => window.__BREACH__?.currentScreen === 'menu', null, { timeout: 60_000 });
-  await page.locator('#screen-menu [data-action="practice"]').click();
+  const activate = async (selector) => {
+    const control = page.locator(selector);
+    if (mobile) await control.tap();
+    else await control.click();
+  };
+  await activate('#screen-menu [data-goto="about"]');
+  await activate('#screen-about [data-action="practice"]');
   await page.waitForFunction(() => window.__BREACH__?.currentScreen === 'playing', null, { timeout: 30_000 });
 
   // Envuelve renderGame para medir el tiempo de CPU que tarda en enviar el frame a la GPU.
@@ -102,9 +119,18 @@ async function runPreset(browser, preset) {
     requestAnimationFrame(tick);
   });
 
-  // Guion: zigzag con W + A/D alternados y fuego sostenido con el botón izquierdo.
-  await page.mouse.move(width / 2, height / 2);
-  await page.mouse.down();
+  // Mismo zigzag W + A/D; en móvil se sostiene el botón táctil sin cambiar el modo de input.
+  if (cdp) {
+    const fire = page.locator('#touch-layer [data-touch="fire"]');
+    await fire.waitFor({ state: 'visible' });
+    const { x, y, width: w, height: h } = await fire.boundingBox();
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [{ x: x + w / 2, y: y + h / 2 }],
+    });
+  } else {
+    await page.mouse.move(width / 2, height / 2);
+    await page.mouse.down();
+  }
   await page.keyboard.down('KeyW');
   const scenario = (async () => {
     for (let t = 0; t < 1e9; t += 1) {
@@ -116,22 +142,38 @@ async function runPreset(browser, preset) {
   })().catch(() => {});
 
   await page.waitForTimeout(3000); // calentamiento: shaders, texturas, primer spawn
-  await page.evaluate(() => { window.__bench.running = true; window.__bench.cpu.length = 0; window.__bench.deltas.length = 0; });
-  await page.waitForTimeout(seconds * 1000);
-  const sample = await page.evaluate(() => {
-    window.__bench.running = false;
-    const game = window.__BREACH__;
-    const gl = game.renderer.renderer;
-    const canvas = document.getElementById('gl');
-    return {
-      cpu: window.__bench.cpu.slice(), deltas: window.__bench.deltas.slice(),
-      calls: game.renderer.calls, triangles: game.renderer.triangles,
-      memory: { ...gl.info.memory }, programs: gl.info.programs?.length ?? 0,
-      canvas: { width: canvas.width, height: canvas.height },
-      dpr: game.renderer.dpr, quality: game.renderer.preset.name,
-      composer: game.renderer.postfx?.usesComposer ?? null,
-    };
-  });
+  if (cdp) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottleRate });
+  let sample;
+  try {
+    await page.evaluate(() => { window.__bench.last = 0; window.__bench.running = true; });
+    await page.waitForTimeout(seconds * 1000);
+    sample = await page.evaluate(() => {
+      window.__bench.running = false;
+      const game = window.__BREACH__;
+      if (game.currentScreen !== 'playing' || !window.__bench.cpu.length || !window.__bench.deltas.length) {
+        throw new Error(`Muestra sin partida activa: ${game.currentScreen}`);
+      }
+      const renderer = game.renderer;
+      const webgl = renderer.renderer;
+      const gl = webgl.getContext();
+      const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+      const canvas = document.getElementById('gl');
+      // El target de medium no tiene el mismo tamaño que el canvas.
+      const target = renderer.postfx?.composer?.renderTarget2;
+      return {
+        cpu: window.__bench.cpu, deltas: window.__bench.deltas,
+        calls: renderer.calls, triangles: renderer.triangles,
+        memory: { ...webgl.info.memory }, programs: webgl.info.programs?.length ?? 0,
+        gpu: gl.getParameter(debugInfo?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER),
+        canvas: { width: canvas.width, height: canvas.height },
+        dpr: renderer.dpr, quality: renderer.preset.name,
+        device: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio, coarsePointer: matchMedia('(pointer: coarse)').matches },
+        composerTarget: target ? { width: target.width, height: target.height, samples: Math.min(target.samples, webgl.capabilities.maxSamples) } : null,
+      };
+    });
+  } finally {
+    if (cdp) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  }
 
   const soak = [];
   if (soakSeconds > 0) {
@@ -147,7 +189,8 @@ async function runPreset(browser, preset) {
       }));
     }
   }
-  await page.mouse.up();
+  if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  else await page.mouse.up();
   await page.keyboard.up('KeyW');
   void scenario;
   await context.close();
@@ -156,13 +199,14 @@ async function runPreset(browser, preset) {
   const cpu = sample.cpu.sort((a, b) => a - b);
   const samples = sample.deltas.length;
   return {
+    profile: profile.name, device: sample.device, cpuThrottleRate, gpu: sample.gpu,
     preset, requested: preset, applied: sample.quality, frames: samples, errors,
     frameMs: { p50: round(percentile(deltas, 50)), p95: round(percentile(deltas, 95)), p99: round(percentile(deltas, 99)),
       fps: round(samples / (deltas.reduce((sum, d) => sum + d, 0) / 1000), 1) },
     cpuRenderMs: { p50: round(percentile(cpu, 50)), p95: round(percentile(cpu, 95)), p99: round(percentile(cpu, 99)) },
     calls: sample.calls, triangles: sample.triangles, memory: sample.memory, programs: sample.programs,
     canvas: sample.canvas, dpr: sample.dpr,
-    composerEstimateMb: composerMegabytes(sample.canvas.width, sample.canvas.height, preset === 'low' ? 0 : 4),
+    composerTarget: sample.composerTarget, composerEstimateMb: composerMegabytes(sample.composerTarget),
     soak,
   };
 }
@@ -170,10 +214,12 @@ async function runPreset(browser, preset) {
 const browser = await chromium.launch({ headless });
 const results = [];
 try {
-  for (const preset of presets) {
-    const result = await runPreset(browser, preset);
-    results.push(result);
-    console.log(JSON.stringify(result));
+  for (const profile of profiles) {
+    for (const preset of presets) {
+      const result = await runPreset(browser, profile, preset);
+      results.push(result);
+      console.log(JSON.stringify(result));
+    }
   }
 } finally {
   await browser.close();
@@ -181,12 +227,17 @@ try {
 }
 
 await mkdir('test-results', { recursive: true });
-const report = { label, at: new Date().toISOString(), viewport: { width, height, deviceScaleFactor }, headless, seconds, results };
+const report = {
+  label, at: new Date().toISOString(),
+  ...(mobile ? {} : { viewport: { width, height, deviceScaleFactor } }),
+  profiles: profiles.map((profile) => ({ ...profile, deviceScaleFactor, emulated: mobile })),
+  browser: browser.version(), headless, seconds, results,
+};
 await writeFile(`test-results/frames-${label}.json`, JSON.stringify(report, null, 2));
 
-console.log(`\n| preset | canvas | dpr | fps | p50 ms | p95 ms | p99 ms | cpu render p50/p95 ms | calls | tris | composer est. MB |`);
-console.log('| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |');
+console.log('\n| profile | preset | canvas | dpr | fps | p50 ms | p95 ms | p99 ms | cpu render p50/p95/p99 ms | calls | tris | composer est. MiB |');
+console.log('| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |');
 for (const r of results) {
-  console.log(`| ${r.preset} | ${r.canvas.width}x${r.canvas.height} | ${round(r.dpr)} | ${r.frameMs.fps} | ${r.frameMs.p50} | ${r.frameMs.p95} | ` +
-    `${r.frameMs.p99} | ${r.cpuRenderMs.p50} / ${r.cpuRenderMs.p95} | ${r.calls} | ${r.triangles} | ${r.composerEstimateMb} |`);
+  console.log(`| ${r.profile} | ${r.preset} | ${r.canvas.width}x${r.canvas.height} | ${round(r.dpr)} | ${r.frameMs.fps} | ${r.frameMs.p50} | ${r.frameMs.p95} | ` +
+    `${r.frameMs.p99} | ${r.cpuRenderMs.p50} / ${r.cpuRenderMs.p95} / ${r.cpuRenderMs.p99} | ${r.calls} | ${r.triangles} | ${r.composerEstimateMb} |`);
 }
