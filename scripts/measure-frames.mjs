@@ -1,6 +1,8 @@
 // Uso: bun scripts/measure-frames.mjs [--label before] [--presets low,medium,high] [--seconds 20]
-//        [--viewport 1600x900 | --mobile] [--dsf 2] [--soak 0] [--headless]
+//        [--viewport 1600x900 | --mobile | --low-end] [--dsf 2] [--soak 0] [--headless]
 // --mobile: 390x844 y 844x390, DPR 3 salvo --dsf, táctil y CPU 4× solo durante la muestra.
+// --low-end: los mismos viewports y DPR, táctil, con CPU 6× solo durante la muestra.
+//            Perfil emulado; no mide un teléfono.
 //
 // Mide el costo real de un frame por preset con una partida guionada de práctica (semilla fija,
 // movimiento y disparo por eventos de teclado y mouse). Pensado para Chromium CON ventana en un equipo
@@ -24,13 +26,24 @@ const presets = String(arg('presets', 'low,medium,high')).split(',');
 const seconds = Number(arg('seconds', 20));
 const soakSeconds = Number(arg('soak', 0));
 const mobile = arg('mobile', false) === true;
+const lowEnd = arg('low-end', false) === true;
+if (mobile && lowEnd) throw new Error('--mobile y --low-end son perfiles distintos; no combinarlos.');
 if (mobile && arg('viewport', false)) throw new Error('--mobile ya fija ambos viewports; no combinar con --viewport.');
+if (lowEnd && arg('viewport', false)) throw new Error('--low-end ya fija ambos viewports; no combinar con --viewport.');
+const emulated = mobile || lowEnd;
 const [width, height] = String(arg('viewport', '1600x900')).split('x').map(Number);
-const deviceScaleFactor = Number(arg('dsf', mobile ? 3 : 2));
-const profiles = mobile ? [
-  { name: 'mobile-portrait', viewport: { width: 390, height: 844 }, cpuThrottleRate: 4 },
-  { name: 'mobile-landscape', viewport: { width: 844, height: 390 }, cpuThrottleRate: 4 },
-] : [{ name: 'desktop', viewport: { width, height }, cpuThrottleRate: 1 }];
+const deviceScaleFactor = Number(arg('dsf', emulated ? 3 : 2));
+const touchViewports = [
+  { suffix: 'portrait', viewport: { width: 390, height: 844 } },
+  { suffix: 'landscape', viewport: { width: 844, height: 390 } },
+];
+const profiles = emulated
+  ? touchViewports.map(({ suffix, viewport }) => ({
+      name: `${lowEnd ? 'low-end' : 'mobile'}-${suffix}`,
+      viewport,
+      cpuThrottleRate: lowEnd ? 6 : 4,
+    }))
+  : [{ name: 'desktop', viewport: { width, height }, cpuThrottleRate: 1 }];
 const headless = arg('headless', false) === true;
 const root = resolve('dist');
 
@@ -70,11 +83,11 @@ async function runPreset(browser, profile, preset) {
   const { viewport, cpuThrottleRate } = profile;
   const { width, height } = viewport;
   const context = await browser.newContext({
-    viewport, deviceScaleFactor, isMobile: mobile, hasTouch: mobile,
-    ...(mobile ? { screen: viewport } : {}),
+    viewport, deviceScaleFactor, isMobile: emulated, hasTouch: emulated,
+    ...(emulated ? { screen: viewport } : {}),
   });
   const page = await context.newPage();
-  const cdp = mobile ? await context.newCDPSession(page) : null;
+  const cdp = emulated ? await context.newCDPSession(page) : null;
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
@@ -93,7 +106,7 @@ async function runPreset(browser, profile, preset) {
   await page.waitForFunction(() => window.__BREACH__?.currentScreen === 'menu', null, { timeout: 60_000 });
   const activate = async (selector) => {
     const control = page.locator(selector);
-    if (mobile) await control.tap();
+    if (emulated) await control.tap();
     else await control.click();
   };
   await activate('#screen-menu [data-goto="about"]');
@@ -229,8 +242,8 @@ try {
 await mkdir('test-results', { recursive: true });
 const report = {
   label, at: new Date().toISOString(),
-  ...(mobile ? {} : { viewport: { width, height, deviceScaleFactor } }),
-  profiles: profiles.map((profile) => ({ ...profile, deviceScaleFactor, emulated: mobile })),
+  ...(emulated ? {} : { viewport: { width, height, deviceScaleFactor } }),
+  profiles: profiles.map((profile) => ({ ...profile, deviceScaleFactor, emulated })),
   browser: browser.version(), headless, seconds, results,
 };
 await writeFile(`test-results/frames-${label}.json`, JSON.stringify(report, null, 2));

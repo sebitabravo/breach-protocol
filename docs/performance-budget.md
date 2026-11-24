@@ -161,6 +161,40 @@ Draw calls, triángulos y dimensiones son del último frame. El presupuesto de m
 (color + profundidad), no la VRAM total. Los 60 fps son un objetivo para navegador sin plugins, no una garantía
 en móviles reales ni durante combates más pesados.
 
+### Gama baja emulada (CPU 6×)
+
+Piso de este perfil, no de un teléfono: **≥ 30 fps** y rAF p95 **≤ 33 ms** en `low` y `medium`, vertical y
+horizontal. Medido el 24-11-2026 con `bun run bench:frames --label low-end-6x --presets low,medium --low-end`
+en Chromium 141.0.7390.37 con ventana sobre Apple M3. GPU del anfitrión:
+`ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)`. Viewports 390×844 y 844×390 CSS, DPR de
+dispositivo 3, puntero táctil, CPU **6×** por CDP solo durante los 20 s de muestra. **No se midió ningún
+teléfono.** La ralentización no cambia la GPU del anfitrión. Detalle en el
+[informe](PERFORMANCE_REPORT.md#gama-baja-emulada).
+
+| Perfil emulado | Preset | fps | rAF p50 / p95 / p99 (ms) | CPU `renderGame` p50 / p95 / p99 (ms) | Canvas | Target est. (MiB) |
+| --- | --- | ---: | --- | --- | --- | ---: |
+| Vertical, CPU 6× | low | 59.5 | 16.7 / 17.6 / 17.7 | 3.6 / 5.3 / 6.8 | 266×577 | 0 |
+| Vertical, CPU 6× | medium | 59.5 | 16.7 / 17.6 / 17.7 | 4.2 / 7.0 / 9.0 | 499×1081 | 14.28 |
+| Horizontal, CPU 6× | low | 59.7 | 16.7 / 17.6 / 17.7 | 2.9 / 4.1 / 4.6 | 577×266 | 0 |
+| Horizontal, CPU 6× | medium | 59.5 | 16.7 / 17.6 / 17.7 | 5.4 / 7.5 / 8.9 | 1081×499 | 14.28 |
+
+El piso se sostiene en las cuatro filas (p95 17.6 ms). No hizo falta abaratar `low` ni `medium`: el
+presupuesto de píxeles sigue en 154 k y 540 k, las partículas no cambiaron, y bloom y grade siguen como
+estaban. `high` de escritorio y su techo de 1.26 MP no se tocaron. En este anfitrión la CPU a 6× no suelta
+el vsync; eso no prueba un teléfono de gama baja.
+
+Misma build, escritorio sin throttling (`bun run bench:frames --label desktop-still-60 --presets low,medium,high`,
+1600×900 CSS, DPR 2, CPU 1×, GPU del mismo Apple M3):
+
+| Preset | fps | rAF p50 / p95 / p99 (ms) | Canvas |
+| --- | ---: | --- | --- |
+| low | 60.0 | 16.7 / 17.7 / 17.7 | 523×294 |
+| medium | 59.4 | 16.7 / 17.7 / 17.8 | 979×551 |
+| high | 59.8 | 16.7 / 17.7 / 17.8 | 1496×841 |
+
+Los tres sostienen el vsync de 60 Hz (p95 17.7 ms). 59.4 y 59.8 son el conteo de la ventana de 20 s, no un
+cambio de ruta.
+
 ## Simulación
 
 | Métrica | Presupuesto | Cómo se garantiza |
@@ -178,7 +212,8 @@ en móviles reales ni durante combates más pesados.
 | Overflow nativo hasta oleada 30 | `medido` | Carga sintética en release; ver [resultados](benchmark-results.md). |
 | FPS con GPU real | `medido en Apple M3` | Práctica en sector 1 con Chromium con ventana; ver el [informe](PERFORMANCE_REPORT.md). No cubre combates por sector. |
 | Móvil emulado | `medido` | Perfil táctil vertical y horizontal, DPR 3 y CPU 4×; GPU del anfitrión. |
-| Móvil físico | `no medido` | Probar sesiones táctiles en iOS y Android y registrar modelo, navegador, frame time y ticks descartados. |
+| Gama baja emulada | `medido` | Mismos viewports y DPR 3, CPU 6× (`--low-end`); GPU del anfitrión Apple M3. No es un teléfono. |
+| Móvil físico | `no medido` | Probar sesiones táctiles en iOS y Android y registrar modelo, navegador, frame time y ticks descartados. Ninguna fila de CPU 6× sustituye esta prueba. |
 | DPR 1.5–2 | `no medido` | Verificar el DPR efectivo del canvas y medir frame time en medium a 1.5 y high a 2. |
 | Playtest humano de los tres sectores | `no medido` | Observar a jugadores completar cada sector y anotar derrotas, tiempos y problemas de lectura. |
 | Playtest humano del Interceptor | `no medido` | Observar si se reconoce la telegrafía, se esquiva la embestida y se entiende la respuesta. |

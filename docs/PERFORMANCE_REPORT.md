@@ -5,13 +5,14 @@ Resultados de la auditoría `fix/game-audit-pass`. Reemplaza la lectura dispersa
 [`benchmark-results.md`](benchmark-results.md) (simulación nativa y en wasm): esos dos siguen siendo la fuente de
 sus mediciones y no se repiten acá. Este documento agrega mediciones de frame con la GPU del equipo anfitrión.
 Las cifras del pase móvil corresponden a un **perfil emulado**, no a teléfonos físicos.
+El perfil `--low-end` (CPU 6×) también es emulado: usa la GPU del anfitrión y no mide un teléfono.
 
 ## Cómo se midió
 
 | Dato | Valor |
 | --- | --- |
 | Equipo | Apple M3, macOS, Chromium de Playwright **con ventana** (no headless) |
-| Comando | `bun run build && bun run bench:frames --label <nombre> [--presets low,medium,high] [--seconds 20] [--soak 600] [--mobile]` |
+| Comando | `bun run build && bun run bench:frames --label <nombre> [--presets low,medium,high] [--seconds 20] [--soak 600] [--mobile] [--low-end]` |
 | Escena | Práctica, sector 1, semilla fija (`Math.random` sembrado), movimiento en zigzag con W + A/D y disparo sostenido |
 | Ventana | 1600×900 px CSS con `deviceScaleFactor` 2 |
 | Muestra | 20 s tras 3 s de calentamiento (≈1200 frames por preset; 2400 en la corrida de `auto`, de 40 s) |
@@ -323,6 +324,60 @@ o página. Draws y triángulos corresponden al último frame del guion, no al en
 `high` pasó el límite de 59.6 fps y quedó justo en el máximo de 18.5 ms p99. No se reprodujeron
 los 17.6 ms p99 de la medición histórica; esta corrida no aísla el tiempo GPU de los detalles.
 No se tocaron presets, resolución adaptativa ni postprocesado.
+
+## Gama baja emulada
+
+Medido el 24-11-2026 en Apple M3, macOS, Chromium 141.0.7390.37 con ventana y pantalla de 60 Hz.
+GPU del anfitrión: `ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)`.
+**No se midió ningún teléfono.** `--low-end` reutiliza el camino de `--mobile`: vertical 390×844 CSS y
+horizontal 844×390 CSS, DPR de dispositivo 3, puntero táctil, práctica en sector 1 con semilla fija,
+zigzag W + A/D y disparo sostenido. CDP (`Emulation.setCPUThrottlingRate`) aplica **6×** solo a los 20 s
+de muestra, después de 3 s de calentamiento. La ralentización es de CPU de Chromium; la GPU, el driver,
+Safari, la temperatura y la batería siguen siendo los del anfitrión.
+
+```sh
+bun run bench:frames --label low-end-6x --presets low,medium --low-end
+```
+
+Piso declarado para este perfil emulado, en `low` y en `medium`, en las dos orientaciones: **al menos
+30 fps** y rAF p95 **≤ 33 ms**. Las cuatro filas lo superan (59.5–59.7 fps, p95 17.6 ms). No se bajó el
+presupuesto de píxeles, el conteo de partículas, el bloom ni el grade, y no se tocó la ruta de escritorio
+`high` ni su techo de 1.26 MP. El JSON está en `test-results/frames-low-end-6x.json`.
+
+| Perfil emulado | Preset | Drawing buffer | fps | rAF p50 / p95 / p99 (ms) | CPU `renderGame` p50 / p95 / p99 (ms) | Draw calls | Triángulos | Target composer est. (MiB) |
+| --- | --- | --- | ---: | --- | --- | ---: | ---: | ---: |
+| Vertical, CPU 6× | low | 266×577 | 59.5 | 16.7 / 17.6 / 17.7 | 3.6 / 5.3 / 6.8 | 14 | 50 134 | 0 |
+| Vertical, CPU 6× | medium | 499×1081 | 59.5 | 16.7 / 17.6 / 17.7 | 4.2 / 7.0 / 9.0 | 22 | 50 145 | 14.28 |
+| Horizontal, CPU 6× | low | 577×266 | 59.7 | 16.7 / 17.6 / 17.7 | 2.9 / 4.1 / 4.6 | 15 | 50 136 | 0 |
+| Horizontal, CPU 6× | medium | 1081×499 | 59.5 | 16.7 / 17.6 / 17.7 | 5.4 / 7.5 / 8.9 | 21 | 50 141 | 14.28 |
+
+Cero errores de consola o página. Draws, triángulos y tamaños son del último frame, no percentiles.
+La columna MiB estima un target de escena (color HalfFloat + profundidad × muestras), no la VRAM total.
+`medium` conserva 4× MSAA; `low` no usa composer. Estas cifras no son de hardware móvil: en este
+anfitrión la CPU de `renderGame` a 6× sigue muy por debajo de un frame de 16.7 ms, así que el vsync no
+se suelta. Eso defiende el piso en el perfil emulado; no dice que un teléfono flojo lo sostenga.
+
+### Escritorio, mismo build, sin throttling
+
+Confirmación de que la ruta de escritorio no se movió. Mismo equipo, Chromium con ventana, 1600×900 CSS,
+DPR de dispositivo 2, CPU 1×, 20 s tras 3 s de calentamiento. No hubo cambios de renderer ni de
+presupuestos entre las dos corridas.
+
+```sh
+bun run bench:frames --label desktop-still-60 --presets low,medium,high
+```
+
+| Preset | Drawing buffer | fps | rAF p50 / p95 / p99 (ms) | CPU `renderGame` p50 / p95 / p99 (ms) | Draw calls | Triángulos | Target composer est. (MiB) |
+| --- | --- | ---: | --- | --- | ---: | ---: | ---: |
+| low | 523×294 | 60.0 | 16.7 / 17.7 / 17.7 | 0.5 / 1.7 / 2.0 | 15 | 50 248 | 0 |
+| medium | 979×551 | 59.4 | 16.7 / 17.7 / 17.8 | 0.6 / 1.1 / 1.9 | 21 | 50 045 | 14.28 |
+| high | 1496×841 | 59.8 | 16.7 / 17.7 / 17.8 | 1.8 / 2.7 / 3.7 | 24 | 50 144 | 57.68 |
+
+Los tres sostienen el vsync de 60 Hz: p50 16.7 ms y p95 17.7 ms. El fps de `medium` (59.4) y `high`
+(59.8) no es 60.0 exacto; es el conteo de callbacks en la ventana de 20 s, del mismo orden que las
+repeticiones históricas de `medium` (59.5–60.0). No se atribuye a un cambio de ruta: esta corrida no
+editó presets, presupuesto de píxeles ni postprocesado. Cero errores de consola o página. JSON:
+`test-results/frames-desktop-still-60.json`.
 
 ## Pendiente
 
