@@ -56,15 +56,15 @@ Las jardineras tropicales se retiraron de Control. En su lugar hay cilindros suj
 
 ## Grade y opciones de calidad
 
-El grade de la arena opera en HDR lineal después del bloom opcional. `OutputPass` hace el mapeo de tonos y la conversión a sRGB; el HUD en DOM y el pase directo del arma quedan fuera del grade.
+El grade de la arena opera en HDR lineal después del bloom opcional. En medio y alto ese mismo pase hace el mapeo de tonos y la conversión a sRGB, y dibuja a pantalla: con bloom la cadena termina en el grade, `RenderPass` → `UnrealBloomPass` → `CinematicGrade` (en alto el bloom es `BloomTexturePass`, tres niveles). `OutputPass` queda solo si se fuerza bloom en bajo, porque no hay grade donde plegarlo. Bajo en auto sigue directo al canvas, sin compositor. El HUD en DOM y el pase directo del arma quedan fuera del grade.
 
 | Preset | Grade | Bloom por defecto |
 |---|---|---|
-| Bajo | Ninguno; render directo salvo que se fuerce bloom | No |
+| Bajo | Ninguno; render directo salvo bloom forzado, que termina en `OutputPass` | No |
 | Medio | Levanta los negros hacia el azul-negro de la escena y aplica una viñeta suave | Un nivel |
 | Alto | Añade separación de tonos en sombras neutras y grano monocromo en medios tonos | Tres niveles |
 
-Con movimiento reducido el grano de alto conserva una fase fija. Apagar bloom en medio o alto no quita el grade ni el MSAA 4× del target de escena. El grade añade un draw en esos presets, sin reservar un target adicional: usa el segundo buffer del compositor, sin MSAA. El [informe de performance](PERFORMANCE_REPORT.md#grade-cinematográfico-t4-antes-y-después) documenta el costo observado del frame completo, no el tiempo GPU aislado del shader.
+Con movimiento reducido el grano de alto conserva una fase fija. Apagar bloom en medio o alto no quita el grade ni el MSAA 4× del target de escena. En el frame de combate de medio el conteo de draws del compositor se quedó en el techo documentado de 30, porque se quitó un pase de pantalla completa en vez de sumar uno. El grade no reserva un target adicional. El [informe de performance](PERFORMANCE_REPORT.md#grade-con-output-plegado-s3s6) documenta ese techo; el [costo del frame](PERFORMANCE_REPORT.md#grade-cinematográfico-t4-antes-y-después) es del cuadro completo, no el tiempo GPU aislado del shader.
 
 ## Capturas y alcance de la revisión
 

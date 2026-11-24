@@ -1,6 +1,6 @@
 # ADR 0004 — Bloom con postprocesado en medium y high
 
-- Estado: aceptado
+- Estado: aceptado, enmendado
 - Fecha: 2026-11 (pase de arte procedural)
 - Decide: agente de arte, pendiente de revisión humana
 
@@ -20,8 +20,9 @@
 - Cadena en `src/render/postfx.ts`: `RenderPass` → `UnrealBloomPass` →
   `OutputPass`. `OutputPass` va último para que la conversión a sRGB ocurra una
   sola vez. Los imports salen de `three/addons/postprocessing/*`.
+  Enmendado: la cadena actual está en «Enmienda — output plegado en el grade».
 - Bloom solo en `medium` y `high`. `low` renderiza directo al canvas, sin
-  composer.
+  composer. En auto sigue así; la excepción está en la enmienda.
 - MSAA 4× en el `WebGLRenderTarget` del composer (`samples: 4`, `HalfFloatType`).
   El canvas nunca tiene antialias. `low` no tiene suavizado.
 - El composer se configura en cada `resize` y `setQuality`, con
@@ -79,6 +80,26 @@ Medido en un Apple M3 con Chromium con ventana (`bun run bench:frames`,
 - En headless con DPR 1 el costo de fill sigue sin decir nada de una GPU real;
   esas cifras se midieron con ventana.
 
+## Enmienda — output plegado en el grade
+
+La decisión de arriba fijó `RenderPass` → `UnrealBloomPass` → `OutputPass`, con
+`OutputPass` último para que la conversión a sRGB ocurriera una sola vez. Ese
+párrafo se conserva: es la elección original, no la cadena actual. Después se
+insertó `CinematicGrade` antes del output. `medium` y `high` ya no corren
+`RenderPass` → `UnrealBloomPass` → `CinematicGrade` → `OutputPass`.
+
+- El grade hace el mapeo de tonos y la conversión de color en el mismo shader,
+  y dibuja a pantalla. Con bloom, `medium` termina en
+  `RenderPass` → `UnrealBloomPass` → `CinematicGrade`. `high` termina en
+  `RenderPass` → `BloomTexturePass` → `CinematicGrade` (3 mips; el pase ya está
+  en `docs/PERFORMANCE_REPORT.md`). En los dos el último pase es el grade.
+- `OutputPass` queda solo con bloom forzado en `low`, porque no hay grade donde
+  plegarlo. En auto, `low` renderiza directo al canvas, sin composer.
+- El techo de 30 draw calls no se subió. El grade y el `OutputPass` separados
+  dejaban el frame de combate de `medium` en 31; se quitó un pase de pantalla
+  completa en vez de sumar uno, y ese frame quedó en 30/30. Detalle en
+  `docs/PERFORMANCE_REPORT.md` («Grade con output plegado»).
+
 ## Por qué `low` no tiene bloom
 
 - Sin composer no hay target HDR. El bloom necesita valores > 1 para
@@ -86,6 +107,8 @@ Medido en un Apple M3 con Chromium con ventana (`bun run bench:frames`,
 - `low` existe para dispositivos sin margen de fill rate. Un pase de bloom ahí
   es el costo que el preset está pensado para evitar.
 - Queda como limitación documentada: en `low` las tiras se ven, pero sin halo.
+- En auto sigue vigente. Si se fuerza bloom, hay composer y termina en
+  `OutputPass`: no hay grade donde plegar la conversión. Ver la enmienda.
 
 ## Tradeoff
 
