@@ -14,7 +14,7 @@ import type { QualityName } from './presets';
 import type { GfxOverride } from '../core/settings';
 
 export interface PostPlan {
-  /** Composer con o sin pase de bloom. False en low = render directo al canvas. */
+  /** Pase de bloom; en low, false también implica render directo al canvas. */
   bloom: boolean;
   /** MSAA del target del composer (el canvas nunca tiene antialiasing). Del preset: los overrides no lo tocan. */
   msaaSamples: number;
@@ -88,10 +88,40 @@ export class PostFx {
       return;
     }
     if (!this.composer) this.createComposer();
+    this.sizeComposer();
+  }
+
+  private sizeComposer(): void {
     // Keep the fullscreen pass budget stable on wide screens. High has no cap.
     const mediumDpr = Math.min(this.pixelRatio * 0.76, Math.sqrt(420_000 / (this.width * this.height)));
-    this.composer?.setPixelRatio(name === 'medium' ? mediumDpr : this.pixelRatio);
+    this.composer?.setPixelRatio(this.quality === 'medium' ? mediumDpr : this.pixelRatio);
     this.composer?.setSize(this.width, this.height);
+  }
+
+  /** Compile world materials against the same HDR/SDR target as the real pass. */
+  compileWorld(parallel: boolean): Promise<THREE.Object3D> | void {
+    const target = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.composer?.readBuffer ?? null);
+    try {
+      if (parallel) return this.renderer.compileAsync(this.scene, this.camera);
+      this.renderer.compile(this.scene, this.camera);
+    } finally {
+      // Three queues compilation synchronously; its promise only polls readiness.
+      this.renderer.setRenderTarget(target);
+    }
+  }
+
+  /** Prime the real shadow/composer passes at a tiny size, behind the loading UI. */
+  warmPasses(): void {
+    if (this.composer) {
+      this.composer.setPixelRatio(1);
+      this.composer.setSize(32, 32);
+    }
+    try {
+      this.render();
+    } finally {
+      this.sizeComposer();
+    }
   }
 
   /** Renders one frame through the composer, or directly when bloom is off. */

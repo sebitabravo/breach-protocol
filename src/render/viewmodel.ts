@@ -256,12 +256,12 @@ export class Viewmodel {
     this.metal.needsUpdate = true;
   }
 
-  load(): void {
+  load(): Promise<void> | undefined {
     if (this.useAuthored || this.started || this.disposed) return;
     this.started = true;
     const loader = new GLTFLoader();
-    const load = (file: ModelFile, ids: readonly number[]): void => {
-      void loader.loadAsync(`${import.meta.env.BASE_URL}assets/models/${file}.glb`).then(({ scene }) => {
+    const load = (file: ModelFile, ids: readonly number[]): Promise<void> =>
+      loader.loadAsync(`${import.meta.env.BASE_URL}assets/models/${file}.glb`).then(({ scene }) => {
         if (this.disposed) {
           disposeMeshes(scene);
           return;
@@ -290,9 +290,10 @@ export class Viewmodel {
       }).catch((error: unknown) => {
         if (!this.disposed) console.warn(`Viewmodel ${file}.glb unavailable: using authored fallback`, error);
       });
-    };
-    load('blaster', [WEAPON.sidearm]);
-    load('blaster-repeater', [WEAPON.carbine, WEAPON.shotgun]);
+    return Promise.all([
+      load('blaster', [WEAPON.sidearm]),
+      load('blaster-repeater', [WEAPON.carbine, WEAPON.shotgun]),
+    ]).then(() => {});
   }
 
   dispose(): void {

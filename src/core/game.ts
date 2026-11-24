@@ -194,6 +194,7 @@ export class GameApp {
   private lastNow = 0;
   private rafId = 0;
   private finished = false;
+  private preparingMatch = false;
   private wasmKib = 0;
   private loadMs = 0;
   private bootAt = performance.now();
@@ -288,7 +289,6 @@ export class GameApp {
       if (this.map.solids.length === 0) throw new Error('arena vacía');
       this.renderer.setSector(this.map);
       view.setCheck('arena', 'ok');
-      this.loadMs = performance.now() - startedAt;
       view.setProgress(92);
 
       this.input = new InputManager(this.canvas, this.inputHooks(), this.settings);
@@ -299,6 +299,10 @@ export class GameApp {
       this.eng = new EngineeringMonitor();
 
       this.applySettings();
+      const warmed = await this.renderer.warmArena();
+      if (this.abort.signal.aborted) { stopBootWatch(); return; }
+      if (!warmed) throw new Error('webgl2');
+      this.loadMs = performance.now() - startedAt;
       this.settingsForm.attach(this.abort.signal);
       this.syncSettingsUI();
       this.refreshMenu();
@@ -439,7 +443,7 @@ export class GameApp {
   // ------------------------------------------------------------- match flow
 
   async startMatch(mode: Mode, mapId = 0, options: { tutorial?: boolean } = {}): Promise<void> {
-    if (!this.engine || !this.renderer || !this.input || this.renderer.isContextLost) return;
+    if (this.preparingMatch || !this.engine || !this.renderer || !this.input || this.renderer.isContextLost) return;
     if (transitionGame(this.flow, { type: 'start', mode, mapId }) === this.flow) return;
 
     this.audio.unlock();
@@ -461,6 +465,26 @@ export class GameApp {
     this.matchShotgunEnabled = shotgunEnabled;
 
     this.syncMap();
+    this.renderer.setQuality(this.quality.preset, this.dprCap());
+    if (!this.renderer.arenaProgramsReady) {
+      // New sector, quality or streamed material variant. Reuse the boot cover,
+      // but keep the flow's source screen until the arena can actually enter.
+      this.preparingMatch = true;
+      const view = new BootView();
+      view.setProgress(92);
+      view.setMeta(t('boot.metaInit'));
+      this.app.dataset.screen = 'boot';
+      let warmed = false;
+      try {
+        // Give the cover a paint before starting a potentially synchronous GL batch.
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        if (!this.abort.signal.aborted) warmed = await this.renderer.warmArena();
+      } finally {
+        this.preparingMatch = false;
+        if (!warmed && !this.abort.signal.aborted) this.apply();
+      }
+      if (!warmed || this.abort.signal.aborted) return;
+    }
     this.finished = false;
     this.pending = null;
     this.submitting = false;
@@ -480,7 +504,6 @@ export class GameApp {
     this.renderTutorialNow();
 
     this.dispatch({ type: 'start', mode, mapId });
-    this.renderer.setQuality(this.quality.preset, this.dprCap());
     this.audio.play('wave');
     void this.input.requestPointerLock();
   }
@@ -875,6 +898,7 @@ export class GameApp {
   private inputHooks(): InputHooks {
     return {
       onPause: () => {
+        if (this.preparingMatch) return;
         const action = this.flow.screen === 'tutorial-handoff' ? 'menu' : escapeAction(this.flow);
         if (action === 'pause') this.pause('game');
         else if (action === 'resume') this.resume();

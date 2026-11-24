@@ -92,6 +92,9 @@ export class Renderer {
   private readonly environment = new IndustrialEnvironment();
   private readonly surfaces = new ArenaSurfaces();
   private assetsStarted = false;
+  private programRevision = 0;
+  private warmedRevision = -1;
+  private passesNeedWarmup = true;
   private presetValue: QualityPreset = PRESETS.medium;
   /** Overrides por efecto del jugador (T5a); `syncSettingsUI` los emite vía setGfx. */
   private gfx: GfxOverrides = {
@@ -237,6 +240,7 @@ export class Renderer {
   /** Switch quality preset; `dprCap` clamps the device pixel ratio. */
   setQuality(preset: QualityName, dprCap?: number): void {
     const p = PRESETS[preset] ?? PRESETS.medium;
+    if (this.presetValue !== p) this.invalidateArenaPasses();
     this.presetValue = p;
     const size = shadowMapSize(p.name);
     if (this.dirLight.shadow.mapSize.x !== size) {
@@ -287,6 +291,7 @@ export class Renderer {
       && next.gfxEnvironment === this.gfx.gfxEnvironment && next.gfxLights === this.gfx.gfxLights
       && next.gfxMist === this.gfx.gfxMist) return;
     this.gfx = next;
+    this.invalidateArenaPasses();
     this.applyGfx();
   }
 
@@ -377,6 +382,43 @@ export class Renderer {
       this.postfx?.configure(this.presetValue.name, dpr, this.cssWidth, this.cssHeight, this.gfx.gfxBloom);
     }
     this.orbitDirty = true;
+  }
+
+  get arenaProgramsReady(): boolean {
+    return this.warmedRevision === this.programRevision;
+  }
+
+  private invalidateArenaPasses(): void {
+    this.programRevision += 1;
+    this.passesNeedWarmup = true;
+  }
+
+  /** Link the current world and foreground, including objects hidden in the orbit. */
+  async warmArena(): Promise<boolean> {
+    const r = this.ensureRenderer();
+    const parallel = r.extensions.has('KHR_parallel_shader_compile');
+    const yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    while (!this.arenaProgramsReady && !this.disposed && !this.contextLost) {
+      const revision = this.programRevision;
+      await this.postfx?.compileWorld(parallel);
+      if (!parallel) await yieldToBrowser();
+      if (this.disposed || this.contextLost) break;
+      // Three's compile walk includes hidden meshes: all weapons, flash and pooled variants.
+      if (parallel) await r.compileAsync(this.viewScene, this.viewCamera);
+      else {
+        r.compile(this.viewScene, this.viewCamera);
+        await yieldToBrowser();
+      }
+      if (this.disposed || this.contextLost) break;
+      if (revision !== this.programRevision) continue;
+      // Shadow and fullscreen-pass materials aren't part of Three's scene walk.
+      // Streamed textures invalidate scene programs, not these passes.
+      if (this.passesNeedWarmup) this.postfx?.warmPasses();
+      this.passesNeedWarmup = false;
+      this.warmedRevision = revision;
+      this.orbitDirty = true;
+    }
+    return this.arenaProgramsReady && !this.disposed && !this.contextLost;
   }
 
   /** Menu/loading camera: slow orbit over the arena. */
@@ -500,6 +542,7 @@ export class Renderer {
 
   /** Reemplaza la geometría y el look del sector (liberando los anteriores). */
   setSector(map: MapData): void {
+    this.invalidateArenaPasses();
     this.disposeSector();
     this.feedback.reset();
     const look = lookFor(map.theme);
@@ -576,13 +619,15 @@ export class Renderer {
     this.assetsStarted = true;
     this.surfaces.load(r, () => {
       this.viewmodel.setMetalMaps(this.surfaces.materials[SURFACE.metal]);
+      this.programRevision += 1;
       this.orbitDirty = true;
     });
-    this.viewmodel.load();
+    void this.viewmodel.load()?.then(() => { this.programRevision += 1; });
     void this.environment.load().then(() => {
       if (this.disposed || this.contextLost) return;
       this.hdriLoaded = true;
       this.installEnvironment(r);
+      this.programRevision += 1;
       this.orbitDirty = true;
     }).catch((error: unknown) => {
       if (!this.disposed) console.warn('Industrial HDRI unavailable: using direct lights', error);
@@ -645,6 +690,7 @@ export class Renderer {
   private onContextLost = (event: Event): void => {
     event.preventDefault();
     this.contextLost = true;
+    this.invalidateArenaPasses();
     this.hooks.onContextLost?.();
   };
 

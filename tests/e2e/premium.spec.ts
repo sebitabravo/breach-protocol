@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Renderer } from '../../src/render/renderer';
 import type { Engine, WorldEvent } from '../../src/wasm/bridge';
 import { EVT, I, INPUT_LEN } from '../../src/wasm/protocol';
-import { mockApi, screenIs } from './support';
+import { mockApi, screenIs, seedStorage } from './support';
 
 const capture = process.env.PREM_CAPTURE === '1';
 const nitCapture = process.env.NIT_CAPTURE === '1';
@@ -41,14 +41,18 @@ async function scoreBackground(page: Page) {
 
 async function checkBuffClearance(page: Page) {
   await expect(page.locator('#buff-assist')).toBeVisible();
-  const collisions = await page.evaluate(() => {
+  const { collisions, pauseHit } = await page.evaluate(() => {
+    const pause = document.querySelector('#touch-layer [data-touch="pause"]')!;
+    const box = pause.getBoundingClientRect();
+    const winner = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    const pauseHit = pause.contains(winner);
     const root = document.documentElement;
     const props = ['--hud-scale', '--safe-l', '--safe-r', '--safe-t', '--safe-b'];
     const original = props.map((key) => root.style.getPropertyValue(key));
     const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
     const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     try {
-      return [[1, 0, 0, 0, 0], [0.8, 20, 0, 12, 34], [1.4, 0, 20, 12, 34]].flatMap(([scale, left, right, top, bottom]) => {
+      const collisions = [[1, 0, 0, 0, 0], [0.8, 20, 0, 12, 34], [1.4, 0, 20, 12, 34]].flatMap(([scale, left, right, top, bottom]) => {
         [String(scale), `${left}px`, `${right}px`, `${top}px`, `${bottom}px`].forEach((value, i) => root.style.setProperty(props[i], value));
         const row = rect('.vitals__buffs');
         const issues = [];
@@ -57,11 +61,13 @@ async function checkBuffClearance(page: Page) {
         if (row.left < left || row.right > innerWidth - right || row.top < top || row.bottom > innerHeight - bottom) issues.push('safe area');
         return issues.map((issue) => `${scale}: ${issue}`);
       });
+      return { collisions, pauseHit };
     } finally {
       original.forEach((value, i) => value ? root.style.setProperty(props[i], value) : root.style.removeProperty(props[i]));
     }
   });
   expect(collisions).toEqual([]);
+  expect(pauseHit, 'the pause button owns its centre hit target').toBe(true);
 }
 
 async function setup(page: Page) {
@@ -189,15 +195,58 @@ test('Sector 01 uses real collider hits and bounded renderer counters', async ({
   expect(errors).toEqual([]);
 });
 
+async function touchHowTo(page: Page) {
+  const control = page.locator('#screen-menu [data-goto="about"]');
+  const box = await control.boundingBox();
+  if (!box) throw new Error('Cómo jugar is not visible');
+  // Playwright's Chromium touchscreen sends CDP touchStart then touchEnd.
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator('#app'), 'a real touch opens Cómo jugar').toHaveAttribute('data-screen', 'about');
+}
+
+test('a real touch activates pause on release and resumes once', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seedStorage(page, { tutorialSeen: true });
+  await page.goto('/');
+  await screenIs(page, 'menu');
+  await touchHowTo(page);
+  await page.locator('#screen-about [data-action="practice"]').tap();
+  await screenIs(page, 'playing');
+
+  const app = page.locator('#app');
+  const pause = page.locator('#touch-layer [data-touch="pause"]');
+  const box = await pause.boundingBox();
+  if (!box) throw new Error('Pause control is not visible');
+  const touch = await page.context().newCDPSession(page);
+  try {
+    const press = () => touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+    await press();
+    expect(await app.getAttribute('data-screen'), 'a finger down has not activated Pause').toBe('playing');
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    expect(await app.getAttribute('data-screen'), 'a cancelled touch does not activate Pause').toBe('playing');
+    await press();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await screenIs(page, 'pause');
+  } finally {
+    await touch.detach();
+  }
+  await page.locator('#screen-pause [data-action="resume"]').tap();
+  await screenIs(page, 'playing');
+});
+
 for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]) {
   test(`${width}×${height}: mission screens and HUD fit`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const errors = await setup(page);
     if (width === 1280) await shot(page, 'menu');
     await withinViewport(page, '#screen-menu', 'button, .menu__wordmark');
-    // P4: Jugar entra directo a la arena; la cadena de campaña quedó sin entrada de menú.
-    await page.locator('#screen-menu [data-goto="about"]').tap();
-    await screenIs(page, 'about');
+    if (width === 1280) await touchHowTo(page);
+    else {
+      await page.locator('#screen-menu [data-goto="about"]').tap();
+      await screenIs(page, 'about');
+    }
     await withinViewport(page, '#screen-about', 'h2, button, .panel');
     await page.locator('#screen-about [data-action="practice"]').tap();
     await screenIs(page, 'playing');

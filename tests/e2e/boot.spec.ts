@@ -3,6 +3,32 @@ import { seedStorage } from './support';
 
 test('the cold shell paints and Jugar queues a match while game JS is still blocked', async ({ page }) => {
   await seedStorage(page, { tutorialSeen: true });
+  await page.addInitScript(() => {
+    const timings = { bootAt: 0, playingAt: 0, firstFrameAt: 0, frameMs: 0, bootLinks: 0, firstFrameLinks: 0 };
+    Reflect.set(window, 'coldEntryTimings', timings);
+    const link = WebGL2RenderingContext.prototype.linkProgram;
+    WebGL2RenderingContext.prototype.linkProgram = function (program) {
+      const screen = document.getElementById('app')?.dataset.screen;
+      if (screen === 'boot') timings.bootLinks++;
+      if (screen === 'playing' && !timings.firstFrameAt) timings.firstFrameLinks++;
+      link.call(this, program);
+    };
+    new MutationObserver(() => {
+      const screen = document.getElementById('app')?.dataset.screen;
+      if (screen === 'boot' && !timings.bootAt) timings.bootAt = performance.now();
+      if (screen !== 'playing' || timings.playingAt) return;
+      timings.playingAt = performance.now();
+      const renderer = Reflect.get(window.__BREACH__!, 'renderer');
+      const renderGame = renderer.renderGame;
+      renderer.renderGame = function (...args: unknown[]) {
+        renderer.renderGame = renderGame;
+        const started = performance.now();
+        renderGame.apply(this, args);
+        timings.firstFrameAt = performance.now();
+        timings.frameMs = timings.firstFrameAt - started;
+      };
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-screen'] });
+  });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
@@ -21,7 +47,7 @@ test('the cold shell paints and Jugar queues a match while game JS is still bloc
   try {
     await page.goto('/', { waitUntil: 'commit' });
     const app = page.locator('#app');
-    const play = page.getByRole('button', { name: /^Jugar/ });
+    const play = page.locator('#screen-menu').getByRole('button', { name: /^Jugar/ });
     await expect(play).toBeVisible({ timeout: 5_000 });
     await expect.poll(() => page.evaluate(() => performance.getEntriesByName('first-paint').length)).toBe(1);
     await expect(page.locator('link[rel="preload"][as="fetch"][crossorigin][href="/bp_core.wasm"]')).toHaveCount(1);
@@ -37,6 +63,10 @@ test('the cold shell paints and Jugar queues a match while game JS is still bloc
     release();
     await expect(app).toHaveAttribute('data-screen', 'playing', { timeout: 30_000 });
     await expect(page.locator('#hud-time')).toHaveText(/^(?!3:00$)\d+:\d{2}$/, { timeout: 30_000 });
+    const timing = await page.evaluate(() => Reflect.get(window, 'coldEntryTimings'));
+    console.log('[cold-entry]', JSON.stringify(timing));
+    expect(timing.bootLinks, 'the loading screen prelinks arena shaders').toBeGreaterThan(0);
+    expect(timing.firstFrameLinks, 'the first arena frame reuses those programs').toBe(0);
     expect(errors).toEqual([]);
   } finally {
     release();
