@@ -168,6 +168,33 @@ Mismo guion y duración, ventana de 1600×900 CSS, DPR de dispositivo 2 y sin th
 - La emulación ralentiza la CPU de Chromium, no reproduce GPU, drivers, Safari, temperatura ni batería de un
   teléfono. Falta validar en Android e iOS físicos, incluida la calidad de bordes y una sesión sostenida.
 
+## Grade cinematográfico (T4): antes y después
+
+Medido el 24-11-2026 en este Apple M3, Chromium 141.0.7390.37 con ventana,
+ANGLE/Metal, 1600×900 CSS a DPR de dispositivo 2. `bun run bench:frames --label grade-before --presets low,medium,high`
+y `bun run bench:frames --label grade --presets low,medium,high`, cada uno con su build de producción:
+práctica en sector 1 con semilla fija, 20 s de muestra tras 3 s de calentamiento. Cero errores de consola o página.
+
+| Preset | Corrida | Drawing buffer final | fps | rAF p50 / p95 / p99 (ms) | CPU `renderGame` p50 / p95 / p99 (ms) | Draws finales | Target composer est. (MiB) |
+| --- | --- | --- | ---: | --- | --- | ---: | ---: |
+| low | Antes | 523×294 | 60.0 | 16.7 / 17.7 / 17.7 | 0.9 / 1.9 / 2.2 | 15 | 0 |
+| low | Después | 523×294 | 60.0 | 16.7 / 17.7 / 17.7 | 0.5 / 1.3 / 1.4 | 17 | 0 |
+| medium | Antes | 979×551 | 60.0 | 16.7 / 17.7 / 17.7 | 1.4 / 2.1 / 2.4 | 21 | 14.28 |
+| medium | Después | 979×551 | 60.0 | 16.7 / 17.7 / 17.7 | 0.9 / 1.8 / 2.0 | 24 | 14.28 |
+| high | Antes | 1633×919 | 45.7 | 16.7 / 49.7 / 67.1 | 1.3 / 2.2 / 41.0 | 22 | 68.74 |
+| high | Después | 1661×934 | 47.7 | 16.7 / 33.8 / 34.4 | 1.2 / 2.3 / 3.9 | 25 | 71.07 |
+
+El grade agrega un draw en `medium` y `high`, ninguno en `low`. No crea texturas ni targets:
+reusa el segundo buffer del composer sin MSAA para el fullscreen; el target de escena mantiene 4×.
+La columna MiB es la estimación del benchmark para **un target de escena** al terminar la muestra,
+no VRAM total. En `high` pasó de 68.74 a 71.07 MiB porque terminó a mayor resolución adaptativa,
+no porque el pase agregue memoria a resolución fija. Los draws finales incluyen actores y FX que
+varían entre corridas (incluso en `low`, sin grade).
+
+`low` y `medium` mantuvieron 60 fps; `high` ya perdía vsync antes y **no alcanza 60 fps** después.
+La diferencia observada en `high` (p95 −15.9 ms, CPU p95 +0.1 ms) no aísla el costo del shader:
+el benchmark mide el frame completo, no tiempo GPU por pase, y la escala adaptativa siguió activa.
+
 ## Pendiente
 
 - Medir a 120 Hz: el criterio de subida de `auto` cambia (los frames de 8.3 ms ya cumplen el umbral viejo de 12 ms).

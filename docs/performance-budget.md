@@ -85,7 +85,7 @@ medición aislada de WASM.
 
 **Método de conteo (cambió en el pase de arte).** `renderer.info.render.calls` se
 resetea una vez por frame y se lee después de todos los pases, así que cuenta la
-sombra, el RenderPass, el bloom y el output. El build anterior reseteaba en cada
+sombra, el RenderPass, el bloom, el grade y el output. El build anterior reseteaba en cada
 `render()` y excluía la pasada de sombras: su cifra de 19 no es comparable. Con el
 mismo método, ese build marcaba 15–24 en medium (máximo 24 en el mapa 0, con 4
 enemigos vivos).
@@ -104,6 +104,24 @@ tamaños de payload son cifras exactas de este build; el FPS y los ticks
 descartados son indicativos, no benchmarks de hardware. El Engineering Mode
 (`F3`) reporta estos números en vivo con datos reales del frame loop y de la
 simulación; no hay métricas falsas.
+
+### Grade cinematográfico (T4)
+
+Sin cambios a los presupuestos: `low` no ejecuta grade; `medium` y `high` agregan un draw cada uno,
+reutilizan los buffers del composer y conservan el 4× MSAA de escena. Medido en este Apple M3 con
+Chromium 141.0.7390.37 con ventana (ANGLE/Metal), a 1600×900 CSS, DPR de dispositivo 2,
+20 s por preset tras 3 s de calentamiento. Antes → después:
+
+| Preset | rAF p50 / p95 / p99 (ms) | fps | Target composer est. (MiB) |
+| --- | --- | --- | --- |
+| low | 16.7 / 17.7 / 17.7 → 16.7 / 17.7 / 17.7 | 60.0 → 60.0 | 0 → 0 |
+| medium | 16.7 / 17.7 / 17.7 → 16.7 / 17.7 / 17.7 | 60.0 → 60.0 | 14.28 → 14.28 |
+| high | 16.7 / 49.7 / 67.1 → 16.7 / 33.8 / 34.4 | 45.7 → 47.7 | 68.74 → 71.07 |
+
+`high` sigue por debajo del objetivo de 60 fps. Los MiB estiman un solo target de escena, no VRAM total;
+la diferencia en `high` refleja el tamaño final del buffer con resolución adaptativa. Ver el
+[informe de la corrida](PERFORMANCE_REPORT.md#grade-cinematográfico-t4-antes-y-después) para los tiempos de CPU,
+el guion y las limitaciones; no se midió tiempo GPU del pase de forma aislada.
 
 ## Render en móvil emulado
 

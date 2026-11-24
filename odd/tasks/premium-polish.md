@@ -123,13 +123,16 @@ Cierre de resultados:
 
 | ID | Specs | Trabajo | Superficie | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S1 | **Cerrado.** Dos defectos reales: sin calentamiento de shaders y activación táctil en `pointerdown` | `src/input/input.ts`, `src/core/game.ts`, `src/render/{renderer,postfx,viewmodel}.ts`, `tests/e2e/*` | `fix(perf,menu): calentar shaders y activar toque al soltar` |
-| T2 | S2, S6 | Perfil móvil medible y optimización del tier móvil | `scripts/measure-frames.mjs`, `src/render/presets.ts`, `src/core/resolution-policy.ts`, `docs/PERFORMANCE_REPORT.md`, `docs/performance-budget.md` | `perf(mobile): medir y bajar el costo móvil` |
-| T3 | S3, S6 | Apoyo visual: chaflán, contacto de sombra y grade | `src/render/geometry.ts`, `src/render/postfx.ts`, `src/render/themes.ts`, `src/render/renderer.ts`, `src/render/presets.ts` | `feat(render): aristas con chaflán, contacto de sombra y grade` |
-| T4 | S3 | Narrativa de superficie: atlas de calcos y señalética | `src/render/textures.ts`, `src/render/arena.ts`, `src/render/dressing.ts`, `src/render/architecture.ts` | `feat(render): calcos y señalética con narrativa` |
-| T5 | S4, S7 | Narrativa y voz: ARGOS, operador, briefings y debriefs | `src/i18n/catalog.ts`, `src/core/sectors.ts`, `src/core/tutorial.ts`, `src/core/match.ts` | `feat(story): rol del operador y ARGOS con motivo` |
-| T6 | S3, S4, S6 | Shell cinematográfico: boot, briefing, debrief y resultados | `index.html`, `src/ui/*`, `src/styles/menus.css`, `src/core/screens.ts` | `feat(ui): shell cinematográfico de briefing y debrief` |
-| T7 | S5, S6 | Cierre de portafolio: README, dirección de arte y capturas | `README.md`, `docs/art-direction.md`, `docs/art-direction/*` | `docs(portfolio): presentación con capturas reales` |
+| T1 | S1 | Defecto del flujo de menú y costo de entrada al arena | `src/input/*`, `src/core/game.ts`, `src/render/*`, `tests/e2e/*` | `5cddbad` |
+| T2 | S2, S6 | Perfil móvil medible y decisión de MSAA | `scripts/measure-frames.mjs`, `src/render/presets.ts`, `docs/PERFORMANCE*.md` | `5d6233a` |
+| T4 | S3, S6 | Grade cinematográfico: viñeta, lift, split-tone y grano | `src/render/postfx.ts`, `src/render/renderer.ts`, `docs/PERFORMANCE*.md` | pendiente |
+| T5 | S4, S7 | Narrativa y voz: ARGOS, operador, español neutro | `src/i18n/*`, `src/core/{sectors,tutorial}.ts` | `b914a8a` |
+| T3 | S3, S6 | Apoyo visual: contacto e industria en vez de macetas | `src/render/{dressing,architecture,arena,textures,geometry,themes,finishes}.ts` | `e02c44e` |
+| T6 | S3, S4, S6 | Shell cinematográfico del menú | `index.html`, `src/styles/*`, `src/ui/*` | `3324cea`, `0662904`, `4b5a195` |
+| T7 | S5, S6 | Cierre de portafolio: README, dirección de arte, capturas | `README.md`, `docs/art-direction.md` | pendiente |
+
+La tarea de calcos y señalética se absorbió en T3: las cartas de contacto y el rótulo único de sector
+viven en el mismo lote de atmósfera.
 
 Orden de ejecución: T1 ∥ T2, luego T3, T4, T5, T6, T7.
 

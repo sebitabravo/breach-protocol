@@ -12,7 +12,7 @@
  * (docs/adr/0004-bloom-postprocessing.md). `low` renders without AA.
  *
  * Draw calls: `info.autoReset` is off and the facade resets it once per frame,
- * so `calls` covers every pass (shadow map, scene, bloom, output).
+ * so `calls` covers every pass (shadow map, scene, bloom, grade, output).
  */
 import * as THREE from 'three';
 import { arenaBoxes } from '../world/layout';
@@ -115,6 +115,7 @@ export class Renderer {
   private readonly policy: ResolutionPolicy;
   /** performance.now() del draw anterior de juego; alimenta el controlador de escala. */
   private lastFrameAt = 0;
+  private frameIndex = 0;
   private lastCalls = 0;
   private lastTriangles = 0;
   private lastWorldCalls = 0;
@@ -138,7 +139,7 @@ export class Renderer {
   private readonly passProbe: RenderBufferDirectFn = (camera, scene, geometry, material, object, group) => {
     // Clasifica CADA draw call por su pase real: el target del mapa de sombras,
     // la escena del mundo, la escena del viewmodel o los quads del composer
-    // (bloom/output). Test de bajo costo: una comparación por pase sobre la
+    // (bloom/grade/output). Test de bajo costo: una comparación por pase sobre la
     // información que ya maneja el renderer; solo existe mientras el panel lee
     // `passes` (telemetry + overlay encendido).
     const counts = this.debug.passes;
@@ -725,7 +726,7 @@ export class Renderer {
       counts.composer = 0;
     }
     r.info.reset();
-    if (this.postfx) this.postfx.render();
+    if (this.postfx) this.postfx.render(this.frameIndex++, this.hooks.reducedMotion === true);
     else r.render(this.scene, this.camera);
     this.lastWorldCalls = r.info.render.calls;
     this.lastWorldTriangles = r.info.render.triangles;
