@@ -109,20 +109,26 @@ async function probe(page: Page, {
         }
         let ungraded: number[] | undefined;
         if (compareUngraded) {
-          const readBuffer = composer?.readBuffer;
-          if (grade) grade.enabled = false;
+          // The grade is the output pass. Bypass only its look, not tone mapping.
+          const gradeMix = grade?.uniforms?.uGrade as { value: number } | undefined;
+          if (gradeMix) gradeMix.value = 0;
           try {
             ungraded = patch(draw(), centerX, centerY).rgb;
           } finally {
-            // Bypassing a swapping pass changes the buffer order. Restore the
-            // scene's MSAA buffer before the next draw.
-            if (composer && composer.readBuffer !== readBuffer) composer.swapBuffers();
-            if (grade) grade.enabled = true;
+            if (gradeMix) gradeMix.value = 1;
           }
         }
         return { center, cornerRatios, min, max, changedBytes, ungraded };
       });
-      return { chain, samples };
+      if (composer) {
+        Reflect.set(renderer, 'orbitDirty', true);
+        renderer.renderOrbit(0);
+      }
+      return {
+        chain,
+        samples,
+        gradeToScreen: Boolean(grade && grade.renderToScreen === true && grade.needsSwap === false),
+      };
     } finally {
       world.background = original;
       camera.layers.mask = mask;
@@ -132,9 +138,13 @@ async function probe(page: Page, {
   }, { preset, swatches, compareUngraded, consecutive, bloom });
 }
 
-test('the grade is the only ShaderPass, before output, and never runs on low', async ({ page }) => {
-  expect.soft((await probe(page, { preset: 'high', bloom: 'auto' })).chain).toEqual(['world', 'bloom', 'grade', 'output']);
-  expect.soft((await probe(page, { preset: 'medium', bloom: 'off' })).chain).toEqual(['world', 'grade', 'output']);
+test('the grade folds output, renders to the screen, and never runs on low', async ({ page }) => {
+  const high = await probe(page, { preset: 'high', bloom: 'auto' });
+  expect.soft(high.chain).toEqual(['world', 'bloom', 'grade']);
+  expect.soft(high.gradeToScreen).toBe(true);
+  const medium = await probe(page, { preset: 'medium', bloom: 'off' });
+  expect.soft(medium.chain).toEqual(['world', 'grade']);
+  expect.soft(medium.gradeToScreen).toBe(true);
   expect.soft((await probe(page, { preset: 'low', bloom: 'auto' })).chain).toEqual([]);
   expect.soft((await probe(page, { preset: 'low', bloom: 'on' })).chain).toEqual(['world', 'bloom', 'output']);
 });
@@ -143,6 +153,7 @@ test('vignette puts all four corners at 70–90% of centre luminance on medium a
   for (const preset of ['high', 'medium', 'low'] as const) {
     const { samples: [frame] } = await probe(page, { preset, swatches: [0.12] });
     console.log(`[vignette ${preset}] corner/centre: ${JSON.stringify(frame.cornerRatios)}`);
+    console.log(`[equiv vignette ${preset}] ${JSON.stringify(frame.center)}`);
     if (preset === 'low') {
       for (const ratio of frame.cornerRatios) expect.soft(ratio).toBeCloseTo(1, 2);
     } else {
@@ -156,8 +167,8 @@ test('vignette puts all four corners at 70–90% of centre luminance on medium a
 
 test('black lift clears zero without exceeding 0.003 linear relative luminance', async ({ page }) => {
   for (const preset of ['high', 'medium', 'low'] as const) {
-    const { samples: [{ min, max }] } = await probe(page, { preset, swatches: [0] });
-    console.log(`[black lift ${preset}] min=${min}, max=${max}`);
+    const { samples: [{ min, max, center }] } = await probe(page, { preset, swatches: [0] });
+    console.log(`[black lift ${preset}] min=${min}, max=${max}, center=${JSON.stringify(center)}`);
     if (preset === 'low') expect.soft({ min, max }).toEqual({ min: 0, max: 0 });
     else {
       expect.soft(min).toBeGreaterThan(0);

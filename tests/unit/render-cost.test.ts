@@ -24,7 +24,7 @@
  *   un InstancedMesh por clase de robot viva (máx 3), halo del telegraph (1),
  *   lote emisivo blink (1), marcador de objetivo (1), malla de atmósfera (1),
  *   atlas de decals (1, solo con el atlas decodificado) y pool de feedback (1).
- * - composer: 6 quads a pantalla completa (bloom recortado a 1 mip + OutputPass, ADR 0004).
+ * - composer: 6 quads a pantalla completa (bloom recortado a 1 mip + grade con output plegado).
  * - viewmodel: 6 draws (action, steel, ink, polymer, rubber, heat).
  * - shadow: 0 en cuadro estable; solo en needsUpdate (spawn/cambio de sector).
  * Total medido por el harness: 21-22 calls / ~47.7k tris en medium ( high 25-26 / ~47.7k).
@@ -69,9 +69,9 @@ function sectorMap(): MapData {
 
 describe('medium draw-call contract (por construcción; sin GL en node)', () => {
   it('medium renders through the composer with bloom ON: the six fullscreen composer quads exist', () => {
-    // ADR 0004: medium y high usan composer (RenderPass → UnrealBloom → OutputPass);
-    // el bloom de medium va recortado a un solo mip (trimBloomMips). Medido: 6 draws
-    // de composer en medium. Sin esto, medium perdería el pase completo de golpe.
+    // Medium y high usan composer (RenderPass → UnrealBloom → grade). El grade
+    // pliega el tone map y el sRGB de OutputPass y es el último quad. El bloom de
+    // medium va recortado a un solo mip (trimBloomMips): 5 draws de bloom + grade.
     expect(postPlan('medium', 'auto')).toEqual({ bloom: true, msaaSamples: 4 });
     expect(postPlan('low', 'auto')).toEqual({ bloom: false, msaaSamples: 0 }); // low directo
   });

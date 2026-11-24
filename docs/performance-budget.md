@@ -118,7 +118,12 @@ Chromium 141.0.7390.37 con ventana (ANGLE/Metal), a 1600×900 CSS, DPR de dispos
 | medium | 16.7 / 17.7 / 17.7 → 16.7 / 17.7 / 17.7 | 60.0 → 60.0 | 14.28 → 14.28 |
 | high | 16.7 / 49.7 / 67.1 → 16.7 / 33.8 / 34.4 | 45.7 → 47.7 | 68.74 → 71.07 |
 
-`high` sigue por debajo del objetivo de 60 fps. Los MiB estiman un solo target de escena, no VRAM total;
+El séptimo quad (grade + `OutputPass` separados) se plegó después: el grade aplica el tone map y
+el sRGB de `OutputShader` y dibuja a pantalla. El techo de 30 draws no se subió. El frame de combate
+de `medium` con 4 robots, halo y mira mide 30/30. Ver
+[grade con output plegado](PERFORMANCE_REPORT.md#grade-con-output-plegado-s3s6).
+
+`high` sigue por debajo del objetivo de 60 fps en esa corrida de T4. Los MiB estiman un solo target de escena, no VRAM total;
 la diferencia en `high` refleja el tamaño final del buffer con resolución adaptativa. Ver el
 [informe de la corrida](PERFORMANCE_REPORT.md#grade-cinematográfico-t4-antes-y-después) para los tiempos de CPU,
 el guion y las limitaciones; no se midió tiempo GPU del pase de forma aislada.

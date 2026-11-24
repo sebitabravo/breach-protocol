@@ -1,7 +1,8 @@
 /**
- * RenderPass → bloom (optional) → grade (medium/high) → OutputPass.
- * The grade works in linear HDR; OutputPass alone applies tone mapping and
- * sRGB. Low draws directly unless bloom is forced on, and never gets a grade.
+ * RenderPass → bloom (optional) → grade (medium/high).
+ * The grade works in linear HDR, then runs three.js OutputShader tone mapping
+ * and sRGB and renders to the screen. Low draws directly unless bloom is
+ * forced on; that path still ends on OutputPass and never gets a grade.
  */
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -10,6 +11,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputShader } from 'three/addons/shaders/OutputShader.js';
 import type { QualityName } from './presets';
 import { PALETTE } from './themes';
 import type { GfxOverride } from '../core/settings';
@@ -25,7 +27,7 @@ export interface PostPlan {
  * Derivación de postprocesado por preset. `bloom` acepta el override del
  * jugador (auto = derivación del preset: medium y high con bloom, low sin
  * composer). El MSAA es del preset y se mantiene aunque se apague el bloom:
- * medium/high conservan el composer (RenderPass → grade → OutputPass con 4× MSAA) y
+ * medium/high conservan el composer (RenderPass → grade con tone map/sRGB y 4× MSAA) y
  * solo se retira el pase de bloom; `on` en low crea composer con 0 muestras.
  */
 export function postPlan(name: QualityName, bloom: GfxOverride = 'auto'): PostPlan {
@@ -111,73 +113,139 @@ class BloomTexturePass extends UnrealBloomPass {
   }
 }
 
-function createGrade(full: boolean, bloomTexture?: THREE.Texture): ShaderPass {
-  const pass = new ShaderPass({
-    name: 'CinematicGrade',
-    defines: { ...(full ? { FULL_GRADE: 1 } : {}), ...(bloomTexture ? { ADD_BLOOM: 1 } : {}) },
-    uniforms: {
-      tDiffuse: { value: null },
-      uBase: { value: new THREE.Color(PALETTE.bg) },
-      ...(bloomTexture ? { tBloom: { value: null } } : {}),
-      ...(full ? { uGrainPhase: { value: 0 } } : {}),
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = vec4(position.xy, 0.0, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying vec2 vUv;
-      uniform sampler2D tDiffuse;
-      uniform vec3 uBase;
-      #ifdef ADD_BLOOM
-        uniform sampler2D tBloom;
-      #endif
-      #ifdef FULL_GRADE
-        uniform float uGrainPhase;
-        const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
-      #endif
-      void main() {
-        vec4 source = texture2D(tDiffuse, vUv);
+/** OutputShader's tone-map and transfer tail. The chunks hold the maths. */
+const OUTPUT_TAIL = OutputShader.fragmentShader.slice(OutputShader.fragmentShader.indexOf('// tone mapping'));
+
+/**
+ * Grade in linear HDR, then the same tone map and sRGB transfer as OutputPass.
+ * It is the last pass: it draws to the screen and does not swap, so the MSAA
+ * scene target stays the composer's read buffer.
+ */
+class CinematicGradePass extends ShaderPass {
+  private outputColorSpace: string | null = null;
+  private toneMapping: THREE.ToneMapping | null = null;
+
+  constructor(full: boolean, bloomTexture?: THREE.Texture) {
+    const material = new THREE.RawShaderMaterial({
+      name: 'CinematicGrade',
+      defines: { ...(full ? { FULL_GRADE: 1 } : {}), ...(bloomTexture ? { ADD_BLOOM: 1 } : {}) },
+      uniforms: {
+        tDiffuse: { value: null },
+        toneMappingExposure: { value: 1 },
+        uBase: { value: new THREE.Color(PALETTE.bg) },
+        uGrade: { value: 1 },
+        ...(bloomTexture ? { tBloom: { value: null } } : {}),
+        ...(full ? { uGrainPhase: { value: 0 } } : {}),
+      },
+      vertexShader: /* glsl */ `
+        precision highp float;
+        attribute vec3 position;
+        attribute vec2 uv;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision highp float;
+        varying vec2 vUv;
+        uniform sampler2D tDiffuse;
+        uniform vec3 uBase;
+        uniform float uGrade;
         #ifdef ADD_BLOOM
-          // Three's non-premultiplied additive blend, before the linear grade.
-          vec4 bloom = texture2D(tBloom, vUv);
-          source += vec4(bloom.rgb * bloom.a, bloom.a);
+          uniform sampler2D tBloom;
         #endif
-        vec3 rgb = source.rgb;
-        float peak = max(max(rgb.r, rgb.g), rgb.b);
-
-        // Lift the toe toward the blue-black token, without moving the token.
-        rgb += 0.56 * uBase * (1.0 - smoothstep(0.0, uBase.b, peak));
-        vec2 p = 2.0 * vUv - 1.0;
-        float edge = smoothstep(0.18, 1.75, dot(p, p));
-        rgb *= 1.0 - 0.125 * edge * smoothstep(uBase.b, 0.05, peak);
-
         #ifdef FULL_GRADE
-          float luma = dot(source.rgb, LUMA);
-          float chroma = peak - min(min(source.r, source.g), source.b);
-          float neutral = 1.0 - smoothstep(0.015, 0.06, chroma);
-          // Use only the base chroma. Leave the toe, highlights and state accents alone.
-          float shadows = smoothstep(0.009, 0.022, luma) * (1.0 - smoothstep(0.028, 0.12, luma));
-          rgb += 1.35 * neutral * shadows * (uBase - vec3(dot(uBase, LUMA)));
-
-          // Monochrome grain: roughly one output code value in the midtones.
-          float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)) + uGrainPhase));
-          float midtones = smoothstep(0.035, 0.10, luma) * (1.0 - smoothstep(0.26, 0.65, luma));
-          rgb *= 1.0 + 0.025 * neutral * midtones * (noise - 0.5);
+          uniform float uGrainPhase;
+          const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
         #endif
-        gl_FragColor = vec4(rgb, source.a);
-      }
-    `,
-  });
-  if (bloomTexture) pass.uniforms.tBloom.value = bloomTexture;
-  pass.material.toneMapped = false;
-  pass.material.depthTest = false;
-  pass.material.depthWrite = false;
-  pass.material.blending = THREE.NoBlending;
-  return pass;
+        #include <tonemapping_pars_fragment>
+        #include <colorspace_pars_fragment>
+        void main() {
+          vec4 source = texture2D(tDiffuse, vUv);
+          vec3 rgb = source.rgb;
+          if (uGrade > 0.5) {
+            #ifdef ADD_BLOOM
+              // Three's non-premultiplied additive blend, before the linear grade.
+              vec4 bloom = texture2D(tBloom, vUv);
+              source += vec4(bloom.rgb * bloom.a, bloom.a);
+              rgb = source.rgb;
+            #endif
+            float peak = max(max(rgb.r, rgb.g), rgb.b);
+
+            // Lift the toe toward the blue-black token, without moving the token.
+            rgb += 0.56 * uBase * (1.0 - smoothstep(0.0, uBase.b, peak));
+            vec2 p = 2.0 * vUv - 1.0;
+            float edge = smoothstep(0.18, 1.75, dot(p, p));
+            rgb *= 1.0 - 0.125 * edge * smoothstep(uBase.b, 0.05, peak);
+
+            #ifdef FULL_GRADE
+              float luma = dot(source.rgb, LUMA);
+              float chroma = peak - min(min(source.r, source.g), source.b);
+              float neutral = 1.0 - smoothstep(0.015, 0.06, chroma);
+              // Use only the base chroma. Leave the toe, highlights and state accents alone.
+              float shadows = smoothstep(0.009, 0.022, luma) * (1.0 - smoothstep(0.028, 0.12, luma));
+              rgb += 1.35 * neutral * shadows * (uBase - vec3(dot(uBase, LUMA)));
+
+              // Monochrome grain: roughly one output code value in the midtones.
+              float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)) + uGrainPhase));
+              float midtones = smoothstep(0.035, 0.10, luma) * (1.0 - smoothstep(0.26, 0.65, luma));
+              rgb *= 1.0 + 0.025 * neutral * midtones * (noise - 0.5);
+            #endif
+          }
+          gl_FragColor = vec4(rgb, source.a);
+          ${OUTPUT_TAIL}
+      `,
+    });
+    super(material);
+    this.needsSwap = false;
+    // The raw shader applies OutputShader itself. A non-raw prefix must not
+    // tone-map a second time.
+    material.toneMapped = false;
+    material.depthTest = false;
+    material.depthWrite = false;
+    material.blending = THREE.NoBlending;
+    if (bloomTexture) this.uniforms.tBloom.value = bloomTexture;
+  }
+
+  override render(
+    renderer: THREE.WebGLRenderer,
+    writeBuffer: THREE.WebGLRenderTarget,
+    readBuffer: THREE.WebGLRenderTarget,
+    deltaTime: number,
+    maskActive: boolean,
+  ): void {
+    this.syncOutput(renderer);
+    this.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
+    super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+  }
+
+  /** Same define selection as OutputPass, without dropping the grade defines. */
+  private syncOutput(renderer: THREE.WebGLRenderer): void {
+    if (this.outputColorSpace === renderer.outputColorSpace && this.toneMapping === renderer.toneMapping) return;
+    this.outputColorSpace = renderer.outputColorSpace;
+    this.toneMapping = renderer.toneMapping;
+    const material = this.material;
+    const defines: Record<string, string | number> = {};
+    if (material.defines.FULL_GRADE !== undefined) defines.FULL_GRADE = material.defines.FULL_GRADE;
+    if (material.defines.ADD_BLOOM !== undefined) defines.ADD_BLOOM = material.defines.ADD_BLOOM;
+    if (THREE.ColorManagement.getTransfer(this.outputColorSpace) === THREE.SRGBTransfer) defines.SRGB_TRANSFER = '';
+    const tone = this.toneMapping;
+    if (tone === THREE.LinearToneMapping) defines.LINEAR_TONE_MAPPING = '';
+    else if (tone === THREE.ReinhardToneMapping) defines.REINHARD_TONE_MAPPING = '';
+    else if (tone === THREE.CineonToneMapping) defines.CINEON_TONE_MAPPING = '';
+    else if (tone === THREE.ACESFilmicToneMapping) defines.ACES_FILMIC_TONE_MAPPING = '';
+    else if (tone === THREE.AgXToneMapping) defines.AGX_TONE_MAPPING = '';
+    else if (tone === THREE.NeutralToneMapping) defines.NEUTRAL_TONE_MAPPING = '';
+    else if (tone === THREE.CustomToneMapping) defines.CUSTOM_TONE_MAPPING = '';
+    material.defines = defines;
+    material.needsUpdate = true;
+  }
+}
+
+function createGrade(full: boolean, bloomTexture?: THREE.Texture): CinematicGradePass {
+  return new CinematicGradePass(full, bloomTexture);
 }
 
 export class PostFx {
@@ -305,18 +373,18 @@ export class PostFx {
         composer.addPass(bloom);
       }
     }
-    const output = new OutputPass();
     if (this.quality !== 'low') {
       const grade = createGrade(this.quality === 'high', bloomTexture);
       this.grainPhase = grade.uniforms.uGrainPhase;
-      // Grade and OutputPass swap once each, so RenderPass always starts in
-      // renderTarget2 (MSAA). The fullscreen intermediate needs no MSAA resolve.
+      // Grade renders to the screen and does not swap, so RenderPass keeps
+      // writing renderTarget2 (MSAA). The other buffer is unused.
       composer.writeBuffer.samples = 0;
-      // The high grade overwrites color and never tests or writes depth.
       if (this.quality === 'high') composer.writeBuffer.depthBuffer = false;
       composer.addPass(grade);
+    } else {
+      // Forced bloom on low has no grade to fold into.
+      composer.addPass(new OutputPass());
     }
-    composer.addPass(output);
     this.composer = composer;
   }
 

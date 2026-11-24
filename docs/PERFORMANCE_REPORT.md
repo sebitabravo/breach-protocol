@@ -379,6 +379,39 @@ repeticiones históricas de `medium` (59.5–60.0). No se atribuye a un cambio d
 editó presets, presupuesto de píxeles ni postprocesado. Cero errores de consola o página. JSON:
 `test-results/frames-desktop-still-60.json`.
 
+## Grade con output plegado (S3/S6)
+
+El grade había sumado un quad de pantalla completa sobre los seis previos, y el frame de combate
+de `medium` (4 robots, halo y mira, refresco de sombras) medía 31 draws contra un techo de 30.
+No se subió el presupuesto. `CinematicGrade` aplica el grade en HDR lineal y, en el mismo shader,
+la cola de `OutputShader` (tone map ACES y transferencia sRGB). El pase termina en pantalla
+(`renderToScreen`) y no intercambia buffers, así que la escena sigue en el target 4× MSAA.
+`low` en auto sigue directo al canvas, sin grade y sin composer. Bloom forzado en `low` conserva
+`OutputPass` porque no hay grade donde plegarlo.
+
+Cadena: `low` auto, ninguna. `medium` con bloom: `RenderPass → UnrealBloomPass (1 mip) → CinematicGrade`.
+`high`: `RenderPass → BloomTexturePass (3 mips) → CinematicGrade`.
+
+Equivalencia medida en el mismo encuadre plano de `grade.spec.ts`, antes y después, Chromium headless.
+Centro 16×16, luminancia lineal. `medium`, `low` y el lift de negro coinciden al código sRGB.
+El centro de `high` (con grano) se movió 0.000033 de luminancia lineal, 0.012 códigos en la media
+del parche: el intermedio HalfFloat desaparece y el grano cuantiza distinto. La varianza del parche
+plano de `medium` sigue en 0; no apareció banding. El split-tone y los tokens de estado no se
+movieron (shift 0). `premium.spec.ts` (13) pasó, incluida la puerta de paleta.
+
+`bun run bench:frames --label fold-output --presets low,medium,high`, Apple M3, Chromium con ventana,
+ANGLE/Metal, 1600×900 CSS, DPR 2, 20 s tras 3 s de calentamiento. Cero errores. JSON:
+`test-results/frames-fold-output.json`.
+
+| Preset | Canvas | fps | rAF p50 / p95 / p99 (ms) | CPU `renderGame` p50 / p95 / p99 (ms) | Draws | Triángulos | Target est. (MiB) |
+| --- | --- | ---: | --- | --- | ---: | ---: | ---: |
+| low | 523×294 | 60 | 16.7 / 17.5 / 17.6 | 0.4 / 1.2 / 1.3 | 14 | 50 134 | 0 |
+| medium | 979×551 | 60 | 16.7 / 17.4 / 17.7 | 0.8 / 1.5 / 1.6 | 21 | 50 142 | 14.28 |
+| high | 1496×841 | 60 | 16.7 / 17.4 / 17.7 | 0.7 / 1.6 / 1.7 | 24 | 50 257 | 57.68 |
+
+Los tres quedan bajo p99 18.5 ms. Los draws de esa tabla son el último frame del guion de práctica,
+no el frame de 4 robots. Ese frame, en `grounding.spec.ts`, pasó de 31 a 30/30 (frío y caliente).
+
 ## Pendiente
 
 - Medir a 120 Hz: el criterio de subida de `auto` cambia (los frames de 8.3 ms ya cumplen el umbral viejo de 12 ms).

@@ -12,7 +12,8 @@
  * (docs/adr/0004-bloom-postprocessing.md). `low` renders without AA.
  *
  * Draw calls: `info.autoReset` is off and the facade resets it once per frame,
- * so `calls` covers every pass (shadow map, scene, bloom, grade, output).
+ * so `calls` covers every pass (shadow map, scene, bloom, grade). Medium and
+ * high fold tone mapping into the grade; there is no separate output quad.
  */
 import * as THREE from 'three';
 import { arenaBoxes } from '../world/layout';
@@ -139,7 +140,7 @@ export class Renderer {
   private readonly passProbe: RenderBufferDirectFn = (camera, scene, geometry, material, object, group) => {
     // Clasifica CADA draw call por su pase real: el target del mapa de sombras,
     // la escena del mundo, la escena del viewmodel o los quads del composer
-    // (bloom/grade/output). Test de bajo costo: una comparación por pase sobre la
+    // (bloom/grade). Test de bajo costo: una comparación por pase sobre la
     // información que ya maneja el renderer; solo existe mientras el panel lee
     // `passes` (telemetry + overlay encendido).
     const counts = this.debug.passes;
@@ -731,7 +732,8 @@ export class Renderer {
     this.lastWorldCalls = r.info.render.calls;
     this.lastWorldTriangles = r.info.render.triangles;
     if (!this.drawingOrbit) {
-      // After OutputPass, retain the canvas color and give the gun fresh depth.
+      // The grade (or OutputPass, if low bloom is forced) already wrote the canvas.
+      // Retain that color and give the gun fresh depth.
       // Direct-to-canvas Three materials still apply ACES/sRGB, but not bloom/MSAA.
       r.setRenderTarget(null);
       r.clearDepth();
