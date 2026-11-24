@@ -8,8 +8,14 @@
  * - archive: paneles de servidor con LEDs parpadeantes en las caras de los racks,
  *   y barandilla con soportes en el borde del pasillo elevado.
  */
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { SOLID_KIND, type MapData, type Solid } from '../world/map';
-import { FACE } from './geometry';
+import { tint } from './architecture';
+import { contactShadow } from './feedback-fx';
+import { FINISH, FINISH_SURFACE as S } from './finishes';
+import { FACE, type MeshBuilder } from './geometry';
+import { SURFACE, TILE } from './surfaces';
 import { PLAYER_HEIGHT } from './terminal-model';
 import type { ThemeLook } from './themes';
 import { perimeterFaces, type WallFace } from './walls';
@@ -204,6 +210,77 @@ export function catwalkRail(deck: Solid, look: ThemeLook): DressBox[] {
     out.push(box('lit', x0 + i * bay, deck.min[1] / 2, z - inward * 0.1, 0.1, deck.min[1], 0.1, PIPE, 1));
   }
   return out;
+}
+
+/** Control staging: offset loads on existing solid cargo, one recessed wall-side stop.
+ * Local axes and dimensions are authored per load; no rules of play depend on these props. */
+export function industrialStaging(map: MapData, lit: MeshBuilder, mist: MeshBuilder): void {
+  if (map.id !== 0) return;
+  const steel = FINISH.steel.color, paint = FINISH.paint.color, rubber = FINISH.rubber.color;
+  const anchor = (side: number, front: boolean) => map.solids.find((s) => s.kind === SOLID_KIND.crate
+    && Math.sign(s.min[0]) === side && (s.min[2] > 0) === front);
+  const frame = (x: number, y: number, z: number, yaw: number) => {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const part = (g: THREE.BufferGeometry, u: number, h: number, v: number, hex: number, surface: number = S.paint) => {
+      g.rotateY(yaw).translate(x + c * u + s * v, y + h, z - s * u + c * v);
+      lit.addGeometry(g, tint(hex), surface, 1 / TILE.metal);
+      g.dispose();
+    };
+    return {
+      block: (u: number, h: number, v: number, w: number, height: number, d: number, hex: number, surface = S.paint as number) =>
+        part(new RoundedBoxGeometry(w, height, d, 1, Math.min(height * 0.27, 0.025)), u, h, v, hex, surface),
+      drum: (u: number, h: number, v: number, top: number, r: number, height: number, hex: number, surface = S.paint as number) =>
+        part(new THREE.CylinderGeometry(top, r, height, 12), u, h, v, hex, surface),
+      part,
+      shade: (w: number, d: number) => contactShadow(mist, x, y, z, w, d, yaw, 0.18, 0.66),
+    };
+  };
+  const load = (solid: Solid, dx: number, dz: number, yaw: number) => frame(
+    (solid.min[0] + solid.max[0]) / 2 + dx, solid.max[1], (solid.min[2] + solid.max[2]) / 2 + dz, yaw);
+
+  const left = anchor(-1, true);
+  if (left) {
+    const f = load(left, 0.02, -0.12, -0.24);
+    f.shade(1.03, 0.72);
+    f.block(0, 0.06, 0, 1.04, 0.12, 0.73, rubber, S.rubber);
+    for (const [x, z, h, radius] of [[-0.26, -0.02, 0.77, 0.17], [0.19, 0.13, 0.64, 0.14], [0.22, -0.22, 0.91, 0.13]]) {
+      f.drum(x, 0.12 + h / 2, z, radius, radius, h, paint);
+      f.drum(x, 0.12 + h + 0.045, z, radius * 0.48, radius, 0.09, steel, S.steel);
+      f.drum(x, 0.12 + h + 0.12, z, radius * 0.33, radius * 0.33, 0.06, FINISH.emissive.color, S.steel);
+      for (const strap of [0.21, h - 0.11]) f.drum(x, 0.12 + strap, z, radius + 0.014, radius + 0.014, 0.046, rubber, S.rubber);
+    }
+  }
+  const right = anchor(1, true);
+  if (right) {
+    const f = load(right, -0.12, -0.14, 0.20);
+    f.shade(1.02, 0.74);
+    for (const level of [0, 1, 2]) {
+      const y = level * 0.14, shift = level * 0.04;
+      for (const u of [-0.39, 0, 0.39]) f.block(u + shift, y + 0.043, 0, 0.08, 0.086, 0.70, paint);
+      for (const v of [-0.26, 0, 0.26]) f.block(shift, y + 0.113, v, 1.02 - level * 0.08, 0.054, 0.16, steel, S.steel);
+    }
+    f.block(0.15, 0.55, -0.08, 0.64, 0.26, 0.44, paint);
+    f.block(0.15, 0.681, -0.08, 0.67, 0.055, 0.47, steel, S.steel);
+    f.block(0.15, 0.54, 0.156, 0.22, 0.069, 0.036, rubber, S.rubber);
+  }
+  const rear = anchor(-1, false);
+  if (rear) {
+    const f = load(rear, 0.09, 0.04, 0.36);
+    f.shade(1.09, 1.05);
+    for (const [y, r, h, hex, finish] of [[0.065, 0.55, 0.13, steel, S.steel], [0.37, 0.39, 0.49, rubber, S.rubber],
+      [0.67, 0.55, 0.12, paint, S.paint], [0.75, 0.13, 0.04, steel, S.steel]]) f.drum(0, y, 0, r, r, h, hex, finish);
+    for (let i = 0; i < 5; i += 1) f.drum(0, 0.19 + i * 0.083, 0, 0.406, 0.406, 0.033, paint);
+  }
+  // Tapered jersey stop in the rear service margin, away from the lane and spawn points.
+  const stop = frame(-12.12, 0, -15.23, -0.34);
+  stop.shade(2.04, 0.69);
+  stop.block(0, 0.062, 0, 2.04, 0.124, 0.69, steel);
+  const profile = new THREE.Shape().moveTo(-0.30, 0).lineTo(0.30, 0).lineTo(0.27, 0.16)
+    .lineTo(0.135, 0.37).lineTo(0.135, 0.58).lineTo(-0.135, 0.58).lineTo(-0.135, 0.37).lineTo(-0.27, 0.16);
+  const shoulder = new THREE.ExtrudeGeometry(profile, { depth: 1.94, bevelEnabled: true, bevelSegments: 1, bevelThickness: 0.022, bevelSize: 0.021 });
+  shoulder.translate(0, 0, -0.97).rotateY(Math.PI / 2);
+  stop.part(shoulder, 0, 0.07, 0, steel, SURFACE.concrete);
+  for (const x of [-0.73, 0.58]) stop.block(x, 0.55, 0.146, 0.22, 0.10, 0.018, FINISH.emissive.color);
 }
 
 /** Toda la decoración de un sector, según su tema y su geometría. */

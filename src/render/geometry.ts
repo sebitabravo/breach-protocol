@@ -51,6 +51,17 @@ export interface BoxOptions {
   surface?: number;
 }
 
+/** Floor card in metres, with yaw around +Y. Writes into caller-owned storage. */
+export function floorCardCorners(out: number[] | Float32Array, at: number, x: number, y: number, z: number, dx: number, dz: number, yaw: number): void {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  for (let i = 0; i < 4; i += 1) {
+    const u = i < 2 ? -dx : dx, v = i === 1 || i === 2 ? dz : -dz;
+    out[at++] = x + c * u + s * v;
+    out[at++] = y;
+    out[at++] = z - s * u + c * v;
+  }
+}
+
 /** Acumulador de geometría: cajas y quads a una sola BufferGeometry. */
 export class MeshBuilder {
   private readonly positions: number[] = [];

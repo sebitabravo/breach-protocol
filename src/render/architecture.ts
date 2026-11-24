@@ -4,7 +4,7 @@ import type { ArenaBox } from '../world/layout';
 import { SOLID_KIND, type MapData } from '../world/map';
 import { FACE, MeshBuilder } from './geometry';
 import { FINISH_SURFACE } from './finishes';
-import { mulberry32 } from './random';
+import { contactShadow } from './feedback-fx';
 import { SURFACE, TILE } from './surfaces';
 import type { WallFace } from './walls';
 
@@ -62,7 +62,7 @@ export function floorPaint(
 }
 
 /** Two-piece cargo shell, recessed panels, reinforcing bars and lift sockets. */
-export function cargo(lit: MeshBuilder, decals: MeshBuilder, b: ArenaBox, color: Tint): void {
+export function cargo(lit: MeshBuilder, decals: MeshBuilder, b: ArenaBox, color: Tint, variant = 0): void {
   const { x, y, z, sx, sy, sz } = b;
   const bevel = Math.min(0.14, sy * 0.14, sx * 0.15, sz * 0.15);
   const top = y + sy / 2, bottom = y - sy / 2;
@@ -82,9 +82,11 @@ export function cargo(lit: MeshBuilder, decals: MeshBuilder, b: ArenaBox, color:
         box(lit, sideX ? p : centre + shift, py, sideX ? centre + shift : p,
           sideX ? depth : w, h, sideX ? w : depth, hex, finish);
       };
+      const spread = [0.30, 0.33, 0.27, 0.36][variant % 4];
+      const inset = [0.42, 0.50, 0.56, 0.47][variant % 4];
       panel(0, y, width - 0.34, sy * 0.57, 0.026, RECESS);
-      panel(0, y - sy * 0.035, width - 0.47, sy * 0.46, 0.054, b.material === 'cover' ? 0x686f70 : 0x58696f);
-      for (const shift of [-0.32, 0.32]) {
+      panel(0, y - sy * 0.035, width - inset, sy * (0.42 + (variant % 3) * 0.035), 0.054, b.material === 'cover' ? 0x686f70 : 0x58696f);
+      for (const shift of [-spread, spread]) {
         panel(width * shift, y, 0.095, sy * 0.60, 0.082, HARDWARE);
         panel(width * shift, top - sy * 0.22, 0.19, 0.11, 0.105, 0x809092, FINISH_SURFACE.steel);
         for (let scuff = 0; scuff < 3; scuff += 1) {
@@ -163,7 +165,8 @@ export function controlCore(map: MapData, lit: MeshBuilder, decals: MeshBuilder,
     const cx = x + dx;
     rounded(lit, cx, h / 2, z - 0.075, width, h - 0.02, 0.32, 0.085, tint(0x697075), SURFACE.concrete);
     rounded(lit, cx, 0.3, z - 0.06, width + 0.07, 0.61, 0.44, 0.05, tint(HARDWARE), METAL);
-    wallDecal(decals, { axis: 'z', at: z + 0.085, dir: 1, centre: cx, span: width / 2 }, width * 0.43, width * 0.135, 2.66, STENCIL_UV, stencil);
+    if (dx < 0) wallDecal(decals, { axis: 'z', at: z + 0.085, dir: 1, centre: cx, span: width / 2 }, width * 0.43, width * 0.135, 2.66, STENCIL_UV, stencil);
+    contactShadow(mist, cx, 0, z - 0.06, width + 0.07, 0.44, 0, 0.22, 0.45);
     box(lit, cx, 3.62, z + 0.085, width * 0.8, 0.23, 0.28, RECESS);
     emit.addBox(cx, 3.57, z + 0.237, width * 0.69, 0.045, 0.026, { rgb: tint(0x8fecff, 2.8) });
     const lower = { axis: 'z', dir: 1, at: z + 0.16, centre: cx, span: width / 2 } as const;
@@ -193,54 +196,12 @@ export function fixture(lit: MeshBuilder, mist: MeshBuilder, b: ArenaBox, color:
   floorPaint(mist, b.x, b.z, alongX ? 1.32 : 0.19, alongX ? 0.19 : 1.48, 0.021, color, undefined, 2);
 }
 
-/** Fronds are sculpted as folded quads and baked into the PBR batch. The two
- * spawn-side supports are existing small solid crates, not new obstructions. */
-export function planters(map: MapData, lit: MeshBuilder): void {
-  if (map.id !== 0) return;
-  const rng = mulberry32(0x431fa);
-  const crates = map.solids.filter((s) => s.kind === SOLID_KIND.crate && s.min[2] > 7);
-  for (const s of crates.slice(0, 2)) {
-    const cx = (s.min[0] + s.max[0]) / 2;
-    const x = cx - Math.sign(cx) * 0.54, z = (s.min[2] + s.max[2]) / 2 - 0.23, y = s.max[1];
-    rounded(lit, x, y + 0.14, z, 1.36, 0.28, 1.13, 0.064, tint(0x38545b), METAL);
-    box(lit, x, y + 0.29, z, 1.18, 0.035, 0.95, 0x312d26, SURFACE.concrete);
-    for (const side of [-1, 1]) {
-      box(lit, x, y + 0.30, z + side * 0.53, 1.37, 0.08, 0.1, 0x718488);
-      box(lit, x + side * 0.63, y + 0.30, z, 0.10, 0.08, 1.10, 0x718488);
-    }
-    for (let i = 0; i < 28; i += 1) {
-      const a = i * 2.39996 + rng() * 0.26;
-      const dx = Math.cos(a), dz = Math.sin(a);
-      const sx = x + dx * 0.27 * rng(), sz = z + dz * 0.24 * rng();
-      const height = 0.29 + rng() * 0.65, spread = 0.36 + rng() * 0.46;
-      const width = 0.05 + rng() * 0.06;
-      const tone = [0x8eae5b, 0x94b772, 0x457334, 0x729d4c, 0x567b3f][i % 5];
-      const edge = (t: number, sign: number): THREE.Vector3 => {
-        const w = Math.sin(t * Math.PI) ** 0.9 * width;
-        return new THREE.Vector3(sx + dx * spread * t - dz * w * sign,
-          y + 0.3 + height * Math.sin(t * 2.06) - Math.abs(sign) * w * 0.38,
-          sz + dz * spread * t + dx * w * sign);
-      };
-      for (const sign of [-1, 1]) {
-        const rgb = tint(tone, sign > 0 ? 0.95 : 0.69);
-        for (let j = 0; j < 6; j += 1) {
-          const a0 = edge(j / 6, 0), a1 = edge(j / 6, sign);
-          const b0 = edge((j + 1) / 6, 0), b1 = edge((j + 1) / 6, sign);
-          // At a tapered end one edge is zero-width. Use the wider end, so
-          // a degenerate face normal cannot feed NaNs into the HDR bloom pass.
-          const side = (j < 3 ? b1.clone().sub(b0) : a1.clone().sub(a0));
-          const normal = b0.clone().sub(a0).cross(side).normalize();
-          lit.addQuad([...a0, ...b0, ...b1, ...a1], normal.toArray(), [0, 0, 1, 0, 1, 1, 0, 1], rgb, 0, SURFACE.foliage);
-        }
-      }
-    }
-  }
-}
-
 /** Centerline trim and maintenance chevrons, muted to leave mint to gameplay. */
 export function controlRunway(lit: MeshBuilder, decals: MeshBuilder): void {
   for (const x of [-1.72, 1.72]) {
-    box(lit, x, 0.006, 8, 0.09, 0.012, 10.8, 0x9babae, SURFACE.floor + SHELL, FACE.posY);
+    // Painted steel guide, not floor aggregate: the warm floor map turns the
+    // narrow rail yellow-green under the Control practicals.
+    box(lit, x, 0.006, 8, 0.09, 0.012, 10.8, 0x819aa8, FINISH_SURFACE.paint, FACE.posY);
     for (const z of [3.1, 7.3, 11.5]) floorPaint(decals, x, z, 0.27, 0.08, 0.014, WHITE, HAZARD_UV);
   }
 }

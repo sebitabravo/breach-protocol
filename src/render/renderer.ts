@@ -168,8 +168,7 @@ export class Renderer {
     this.hooks = hooks ?? {};
 
     this.scene.background = new THREE.Color(PALETTE.bg);
-    // Fog de densidad por tema (FogExp2): en control es casi nulo para no
-    // lavar la escala de valores; en cryo es más denso (vapor).
+    // Theme fog separates the midground from the darker enclosure; cryo is denser.
     this.scene.fog = this.fog;
 
     this.camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.05, 120);
@@ -437,6 +436,7 @@ export class Renderer {
     this.viewmodel.hide();
     this.viewFlash.hide();
     this.enemies.hide();
+    this.sector?.updateRobotContacts(null, 0);
     this.objective.hide();
     this.sector?.terminals?.update(this.camera, this.elapsed, dt, !!this.hooks.reducedMotion);
     this.fx.update(dt);
@@ -473,6 +473,7 @@ export class Renderer {
 
     // 3. enemies
     this.enemies.update(state, reducedMotion, this.camera, this.elapsed);
+    this.sector?.updateRobotContacts(state.float, Math.min(dt, 1 / 12));
 
     // 4. Same eye transform and bob/recoil, independent lens and depth.
     this.viewCamera.position.copy(this.camera.position);
@@ -666,9 +667,10 @@ export class Renderer {
   /** Sombras: el pase de profundidad solo corre cuando el plan lo pide. */
   private applyShadows(want: boolean): void {
     this.dirLight.castShadow = want;
-    // autoUpdate=false: un needsUpdate=true fuerza exactamente una pasada de
-    // shadow map; en off ninguna (y shadowMap.enabled corta el resto).
-    this.dirLight.shadow.needsUpdate = want;
+    // Static depth survives an override toggle or a same-preset reapply. A
+    // sector/context change marks it dirty; a size change clears the target.
+    // Preserve that dirty bit while disabled so a new sector cannot reuse old depth.
+    if (want && this.dirLight.shadow.map === null) this.dirLight.shadow.needsUpdate = true;
     if (this.renderer) this.renderer.shadowMap.enabled = want;
   }
 
@@ -677,14 +679,9 @@ export class Renderer {
     this.practicals.visible = this.sectorId === 0 && resolveGfxPlan(this.presetValue, this.gfx).lights;
   }
 
-  /** Malla de atmósfera: la identifica su único uniforme uGlossy (lote `mist` de arena.ts). */
+  /** Hide atmosphere and wear without removing grounding from their shared batch. */
   private applyMist(): void {
-    const want = resolveGfxPlan(this.presetValue, this.gfx).mist;
-    for (const child of this.sector?.group.children ?? []) {
-      const mesh = child as THREE.Mesh;
-      const mat = mesh.material as THREE.ShaderMaterial | undefined;
-      if (mesh.isMesh && mat?.uniforms && 'uGlossy' in mat.uniforms) mesh.visible = want;
-    }
+    this.sector?.setMist(resolveGfxPlan(this.presetValue, this.gfx).mist);
   }
 
   private onContextLost = (event: Event): void => {

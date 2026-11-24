@@ -1,4 +1,25 @@
 import * as THREE from 'three';
+import { floorCardCorners, type MeshBuilder } from './geometry';
+
+export const CONTACT_MODE = 5;
+export const CONTACT_UV = [0, 0, 0, 1, 1, 1, 1, 0] as const;
+
+/** Stamp contact cards into the existing world-atmosphere batch (zero new draws).
+ * RGB carries the inner half-extents and opacity, not an authored swatch. */
+export function contactShadow(batch: MeshBuilder, x: number, y: number, z: number, width: number, depth: number,
+  yaw = 0, feather = 0.30, opacity = 0.76): void {
+  const dx = width / 2, dz = depth / 2;
+  const corners: number[] = [];
+  floorCardCorners(corners, 0, x, y + 0.029, z, dx + feather, dz + feather, yaw);
+  batch.addQuad(corners, [0, 1, 0], CONTACT_UV, [dx / (dx + feather), dz / (dz + feather), opacity], 0, CONTACT_MODE);
+}
+
+/** Shared procedural card falloff; local UV is in [-1, 1]. Zero inner extents give an ellipse. */
+export const CONTACT_FALLOFF = `
+  float contactAlpha(vec2 uv, vec3 footprint) {
+    vec2 edge = max(abs(uv) - footprint.xy, 0.0) / (1.0 - footprint.xy);
+    return (1.0 - smoothstep(0.0, 1.0, length(edge))) * footprint.z;
+  }`;
 
 export const FEEDBACK_CAP = { impacts: 40, casings: 16, smoke: 4, pulse: 3 } as const;
 const PUFF_LIFE = 0.43, PULSE_LIFE = 0.65, CASE_LIFE = 1.04;

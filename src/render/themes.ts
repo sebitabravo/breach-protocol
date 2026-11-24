@@ -19,7 +19,7 @@ const asRgb = (hex: string): number => {
 /** Material albedos; evaluate the rendered ladder after ACES (art-direction.md).
  * Los colores compartidos con la interfaz/canvas derivan de STATE_COLORS. */
 export const PALETTE = {
-  bg: 0x070d12, // sky / background above the walls
+  bg: 0x080f14, // blue-black background; the fog itself is lifted independently
   floor: 0x28363e,
   wall: 0x768994,
   cover: 0x9a9e9d,
@@ -81,8 +81,8 @@ export interface ThemeLook {
 
 const CONTROL: ThemeLook = {
   background: PALETTE.bg,
-  fogColor: 0x19313c,
-  fogDensity: 0.019,
+  fogColor: 0x223744,
+  fogDensity: 0.024,
   hemiSky: 0xc6e2f1,
   hemiGround: 0x8c7464,
   hemiIntensity: 0.98,
@@ -106,8 +106,8 @@ export const THEME_LOOKS: Record<ThemeName, ThemeLook> = {
   cryo: {
     ...CONTROL,
     background: 0x061018,
-    fogColor: 0x0a1a24,
-    fogDensity: 0.024,
+    fogColor: 0x203541,
+    fogDensity: 0.029,
     hemiSky: 0xcfeaf6,
     hemiGround: 0x1f2b33,
     hemiIntensity: 1.07,
@@ -128,8 +128,8 @@ export const THEME_LOOKS: Record<ThemeName, ThemeLook> = {
   archive: {
     ...CONTROL,
     background: 0x0b0806,
-    fogColor: 0x140e09,
-    fogDensity: 0.014,
+    fogColor: 0x252b30,
+    fogDensity: 0.020,
     hemiSky: 0xf0dcc4,
     hemiGround: 0x2c2620,
     hemiIntensity: 1.08,

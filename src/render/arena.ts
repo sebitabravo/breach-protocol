@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { wallHeight, type ArenaBox, type Material } from '../world/layout';
 import { SOLID_KIND, type MapData } from '../world/map';
-import { cargo, controlCore, controlRunway, fixture, floorPaint, planters, services, STENCIL_UV, tint, wallDecal, type Tint } from './architecture';
-import { catwalkRail, serverPanels, towerRings, type DressBox } from './dressing';
-import { FACE, MeshBuilder } from './geometry';
+import { E, ENEMY_BASE, ENEMY_KIND, ENEMY_STATE, ENEMY_STRIDE, MAX_ENEMIES } from '../wasm/protocol';
+import { cargo, controlCore, controlRunway, fixture, floorPaint, services, STENCIL_UV, tint, wallDecal, type Tint } from './architecture';
+import { catwalkRail, industrialStaging, serverPanels, towerRings, type DressBox } from './dressing';
+import { CONTACT_FALLOFF, CONTACT_MODE, CONTACT_UV, contactShadow } from './feedback-fx';
+import { FACE, floorCardCorners, MeshBuilder } from './geometry';
 import type { QualityName } from './presets';
 import { mulberry32 } from './random';
-import { serviceBay, serviceNotes } from './service-bay';
+import { BAY_X, serviceBay, serviceNotes } from './service-bay';
 import { ArenaSurfaces, groupSurfaces, interiorDepth, SURFACE, TILE } from './surfaces';
 import { domCanvas, paintDecalAtlas, toCanvasTexture, type SurfaceFactory } from './textures';
 import { TerminalConsoles } from './terminals';
@@ -14,6 +16,8 @@ import { MATERIAL_COLORS, type ThemeLook } from './themes';
 import { perimeterFaces } from './walls';
 
 const TILE_M = 4;
+const ROBOT_SHADOW_FADE = 1.1; // Match the visible collapse window in EnemyPool.
+const ROBOT_HALF_SIZE = [[0.52, 0.44], [0.67, 0.57], [0.68, 0.47]] as const;
 
 /** Four static batches: PBR, emissives, atmosphere/streaks, printed decals. */
 export class ArenaBuild {
@@ -21,14 +25,22 @@ export class ArenaBuild {
   readonly terminals: TerminalConsoles | null;
   private readonly time = { value: 0 };
   private readonly glossy = { value: 0 };
+  private readonly mistEnabled = { value: 1 };
+  private readonly cards: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly staticCardVertices: number;
+  private readonly robotContacts = Array.from({ length: MAX_ENEMIES }, () => ({ x: 0, y: 0, z: 0, yaw: 0, kind: 0, life: 0 }));
   private readonly disposables: { dispose(): void }[] = [];
 
   constructor(map: MapData, boxes: ArenaBox[], look: ThemeLook, factory: SurfaceFactory<HTMLCanvasElement> = domCanvas, shared?: ArenaSurfaces) {
     const lit = new MeshBuilder(), emit = new MeshBuilder(), mist = new MeshBuilder(), decals = new MeshBuilder();
     const h = wallHeight(map);
     const rng = mulberry32(0x5eed11);
-    let lampIndex = 0;
+    let lampIndex = 0, crateIndex = 0;
     for (const b of boxes) {
+      if (b.solid && b.material !== 'floor' && b.material !== 'deck' && (b.material !== 'wall' || b.sy < h - 0.01)) {
+        // The collision shell stays fixed; shadow also covers its floor-facing bevel.
+        contactShadow(mist, b.x, b.y - b.sy / 2, b.z, b.sx, b.sz);
+      }
       if (b.terminal) continue;
       const { x, y, z, sx, sy, sz, material } = b;
       if (material === 'glow') {
@@ -40,7 +52,11 @@ export class ArenaBuild {
       }
       const rgb = litColour(material, look, rng);
       if (material === 'crate' || material === 'cover') {
-        cargo(lit, decals, b, rgb);
+        // Keep the visible, shootable shell at the exported AABB. Change colour
+        // and panel proportions rather than shifting the player's cover away.
+        const variant = crateIndex++;
+        const k = [0.86, 1.0, 1.13, 0.92][variant % 4];
+        cargo(lit, decals, b, [rgb[0] * k, rgb[1] * k, rgb[2] * k], variant);
         continue;
       }
       const surface = material === 'floor' ? SURFACE.floor
@@ -65,7 +81,11 @@ export class ArenaBuild {
     if (map.theme === 'cryo') for (const d of towerRings(map, look)) route(d, lit, emit);
     if (map.theme === 'archive') map.solids.forEach((s, i) => {
       if (s.kind === SOLID_KIND.rack) for (const d of serverPanels(s, look, i + 1)) route(d, lit, emit);
-      if (s.kind === SOLID_KIND.deck) for (const d of catwalkRail(s, look)) route(d, lit, emit);
+      if (s.kind === SOLID_KIND.deck) for (const d of catwalkRail(s, look)) {
+        route(d, lit, emit);
+        const base = d.y - d.sy / 2;
+        if (d.sy > 0.3 && d.sx <= 0.10 && d.sz <= 0.10) contactShadow(mist, d.x, base, d.z, d.sx, d.sz, 0, 0.12, 0.64);
+      }
     });
 
     const stencil = tint(look.stencil);
@@ -79,9 +99,12 @@ export class ArenaBuild {
     if (map.id === 0) {
       controlCore(map, lit, decals, emit, mist, stencil);
       controlRunway(lit, decals);
-      planters(map, lit);
+      industrialStaging(map, lit, mist);
       serviceBay(lit, emit, decals, mist);
       serviceNotes(lit, emit, mist);
+      contactShadow(mist, BAY_X - 4.73, 0, -15.04, 0.93, 0.88);
+      contactShadow(mist, BAY_X, 0, -16.51, 6.18, 1.02);
+      for (const x of [BAY_X - 4.04, BAY_X - 3.48]) contactShadow(mist, x, 0.065, -15.72, 0.08, 0.10, 0, 0.13);
     }
 
     this.terminals = map.nodes.length ? new TerminalConsoles(map, lit) : null;
@@ -95,7 +118,18 @@ export class ArenaBuild {
     this.disposables.push(geo, caster.customDepthMaterial);
     if (!shared) this.disposables.push(surfaces);
     this.add(emit, this.emissives());
-    this.add(mist, this.atmosphere());
+    // Reserve moving cards at the tail of the static quad batch. Only the
+    // live prefix is submitted; no per-robot scene objects or draw calls.
+    this.staticCardVertices = mist.vertexCount;
+    for (let i = 0; i < MAX_ENEMIES; i += 1) {
+      mist.addQuad(Array(12).fill(0), [0, 1, 0], CONTACT_UV, [0, 0, 0], 0, CONTACT_MODE);
+    }
+    this.cards = this.add(mist, this.atmosphere(look.fogDensity));
+    for (const name of ['position', 'color']) {
+      (this.cards.geometry.getAttribute(name) as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+    }
+    this.cards.geometry.setDrawRange(0, this.staticCardVertices / 4 * 6);
+    this.cards.frustumCulled = false;
     const decalCanvas = paintDecalAtlas(factory, `SECTOR 0${map.id + 1}`);
     const decalMap = decalCanvas ? toCanvasTexture(decalCanvas, { wrap: false }) : null;
     if (decalMap) this.disposables.push(decalMap);
@@ -113,6 +147,36 @@ export class ArenaBuild {
     this.glossy.value = preset === 'low' ? 0 : 1;
   }
 
+  setMist(enabled: boolean): void { this.mistEnabled.value = Number(enabled); }
+
+  updateRobotContacts(snapshot: Float32Array | null, dt: number): void {
+    const geo = this.cards.geometry;
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const col = geo.getAttribute('color') as THREE.BufferAttribute;
+    let vertex = this.staticCardVertices;
+    for (let i = 0; i < MAX_ENEMIES; i += 1) {
+      const robot = this.robotContacts[i], at = ENEMY_BASE + i * ENEMY_STRIDE;
+      if (!snapshot) robot.life = 0;
+      else if (snapshot[at + E.state] === ENEMY_STATE.dead) robot.life = Math.max(0, robot.life - dt);
+      else {
+        robot.x = snapshot[at + E.x]; robot.y = snapshot[at + E.y]; robot.z = snapshot[at + E.z];
+        robot.yaw = snapshot[at + E.yaw]; robot.kind = snapshot[at + E.kind];
+        robot.life = ROBOT_SHADOW_FADE;
+      }
+      if (robot.life <= 0) continue;
+      const [dx, dz] = ROBOT_HALF_SIZE[robot.kind] ?? ROBOT_HALF_SIZE[ENEMY_KIND.scout];
+      floorCardCorners(pos.array as Float32Array, vertex * 3, robot.x, robot.y + 0.027, robot.z, dx, dz, robot.yaw);
+      const alpha = Math.min(0.72, robot.life * 1.8);
+      for (let j = 0; j < 4; j += 1) col.setXYZ(vertex++, 0.10, 0.16, alpha);
+    }
+    if (vertex > this.staticCardVertices) for (const attribute of [pos, col]) {
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(this.staticCardVertices * 3, (vertex - this.staticCardVertices) * 3);
+      attribute.needsUpdate = true;
+    }
+    geo.setDrawRange(0, vertex / 4 * 6);
+  }
+
   dispose(): void {
     this.terminals?.dispose();
     for (const d of this.disposables) d.dispose();
@@ -120,7 +184,7 @@ export class ArenaBuild {
     this.group.removeFromParent();
   }
 
-  private add(builder: MeshBuilder, mat: THREE.Material): THREE.Mesh {
+  private add<M extends THREE.Material>(builder: MeshBuilder, mat: M): THREE.Mesh<THREE.BufferGeometry, M> {
     const geo = builder.build();
     const mesh = new THREE.Mesh(geo, mat);
     this.group.add(mesh);
@@ -143,15 +207,16 @@ export class ArenaBuild {
     return mat;
   }
 
-  private atmosphere(): THREE.ShaderMaterial {
+  private atmosphere(fogDensity: number): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
-      uniforms: { uGlossy: this.glossy },
+      uniforms: { uGlossy: this.glossy, uMist: this.mistEnabled, uContactFog: { value: fogDensity } },
       vertexColors: true,
       transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
       // Additive lights output alpha zero; premultiplied wear can also darken the floor.
       premultipliedAlpha: true,
       vertexShader: `
         uniform float uGlossy;
+        uniform float uMist;
         attribute float aSurface;
         varying vec2 vCard;
         varying vec3 vLight;
@@ -162,16 +227,24 @@ export class ArenaBuild {
           vLight = color;
           vMode = aSurface;
           vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
-          gl_Position = aSurface > 1.5 && aSurface < 2.5 && uGlossy < 0.5 ? vec4(2.0, 2.0, 2.0, 1.0)
-            : projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          bool hidden = aSurface < ${CONTACT_MODE}.0 && (uMist < 0.5 || (aSurface == 2.0 && uGlossy < 0.5));
+          gl_Position = hidden ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: `
+        uniform float uContactFog;
         varying vec2 vCard;
         varying vec3 vLight;
         varying vec3 vWorld;
         flat varying float vMode;
+        ${CONTACT_FALLOFF}
         void main() {
           vec2 xy = 2.0 * vCard - 1.0;
+          if (vMode == ${CONTACT_MODE}.0) {
+            float depth = length(cameraPosition - vWorld) * uContactFog;
+            float shade = contactAlpha(xy, vLight) * exp(-depth * depth);
+            gl_FragColor = vec4(0.0, 0.0, 0.0, shade);
+            return;
+          }
           float a;
           if (vMode < 0.5) {
             a = pow(max(0.0, 1.0 - dot(xy, xy)), 2.0) * 0.52;

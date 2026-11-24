@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ArenaBuild, litColour } from '../../src/render/arena';
 import { STENCIL_UV } from '../../src/render/architecture';
+import { CONTACT_MODE } from '../../src/render/feedback-fx';
+import { E, ENEMY_BASE, ENEMY_STATE, ENEMY_STRIDE, MAX_ENEMIES, SNAPSHOT_LEN } from '../../src/wasm/protocol';
 import { mulberry32 } from '../../src/render/random';
 import { lookFor, MATERIAL_COLORS } from '../../src/render/themes';
 import { perimeterFaces } from '../../src/render/walls';
@@ -58,7 +60,7 @@ describe('ArenaBuild batching', () => {
     expect(arena.group.children.some((c) => c instanceof THREE.InstancedMesh)).toBe(false);
   });
 
-  it('keeps both core stencils and reserves the perimeter marking for the entry wall', () => {
+  it('uses one core stencil and reserves the perimeter marking for the entry wall', () => {
     const map = sectorMap();
     const arena = new ArenaBuild(map, arenaBoxes(map), lookFor('control'));
     try {
@@ -72,7 +74,31 @@ describe('ArenaBuild batching', () => {
           depths.push(Number(position.getZ(i).toFixed(3)));
         }
       }
-      expect(depths.sort((a, b) => a - b)).toEqual([2.097, 2.097, 16.988]);
+      expect(depths.sort((a, b) => a - b)).toEqual([2.097, 16.988]);
+    } finally {
+      arena.dispose();
+    }
+  });
+
+  it('shares the atmosphere draw for moving contacts even with mist off', () => {
+    const map = sectorMap();
+    const arena = new ArenaBuild(map, arenaBoxes(map), lookFor('control'));
+    try {
+      const cards = (arena.group.children as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[])
+        .find((mesh) => mesh.material.uniforms?.uMist)!;
+      const staticIndices = cards.geometry.drawRange.count;
+      expect(cards.geometry.getAttribute('aSurface').array).toContain(CONTACT_MODE);
+      const snapshot = new Float32Array(SNAPSHOT_LEN);
+      for (let i = 0; i < MAX_ENEMIES; i++) snapshot[ENEMY_BASE + i * ENEMY_STRIDE + E.state] = ENEMY_STATE.dead;
+      snapshot.set([3, 2.8, -5, 0.2, 100, ENEMY_STATE.chase, 0, 0], ENEMY_BASE);
+      arena.setMist(false);
+      arena.updateRobotContacts(snapshot, 0);
+      expect(cards.visible).toBe(true);
+      expect(cards.material.uniforms.uMist.value).toBe(0);
+      expect(cards.geometry.drawRange.count).toBe(staticIndices + 6);
+      expect(cards.geometry.getAttribute('position').getY(staticIndices / 6 * 4)).toBeCloseTo(2.827, 5);
+      arena.updateRobotContacts(null, 0);
+      expect(cards.geometry.drawRange.count).toBe(staticIndices);
     } finally {
       arena.dispose();
     }

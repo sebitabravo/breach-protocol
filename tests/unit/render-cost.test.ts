@@ -96,15 +96,12 @@ describe('medium draw-call contract (por construcción; sin GL en node)', () => 
     }
   });
 
-  it('the caster world draws are exactly its ArenaSurfaces material groups (4 en SECTOR 01)', () => {
+  it('the caster world draws are exactly its three active ArenaSurfaces material groups', () => {
     const arena = new ArenaBuild(sectorMap(), arenaBoxes(sectorMap()), lookFor('control'));
     try {
       const caster = arena.group.children.find((c) => (c as THREE.Mesh).castShadow) as THREE.Mesh;
       expect(caster).toBeInstanceOf(THREE.Mesh);
-      // En este sector mínimo son 3 groups; en SECTOR 01 completo son 4 (medido con
-      // el probe de pases). Un quinto group sería un batch nuevo silencioso.
-      expect(caster.geometry.groups.length).toBe(3);
-      expect(caster.geometry.groups.length).toBeLessThanOrEqual(4);
+      expect(caster.geometry.groups.map((group) => group.materialIndex)).toEqual([0, 1, 2]);
       expect(caster.receiveShadow).toBe(true);
     } finally {
       arena.dispose();
