@@ -35,14 +35,39 @@ test('one click from the boot menu puts a first-time player in the arena and sho
   await page.goto('/');
   const app = page.locator('#app');
   await screenIs(page, 'menu');
+  // Streamed materials invalidate arena programs after the menu paints. The
+  // match cover only appears on that path; waiting for it keeps the gate check
+  // from passing on a start that never loads.
+  await page.waitForFunction(() => {
+    const renderer = Reflect.get(window.__BREACH__ ?? {}, 'renderer') as { arenaProgramsReady?: boolean } | undefined;
+    return renderer?.arenaProgramsReady === false;
+  }, undefined, { timeout: 30_000 });
 
   const startedAt = Date.now();
   let clicks = 0;
+  const source = await app.getAttribute('data-screen');
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Reflect.set(window, '__screens', seen);
+    const root = document.getElementById('app');
+    new MutationObserver(() => {
+      seen.push(`${performance.now().toFixed(0)}:${root?.dataset.screen}/${root?.dataset.loading ?? ''}`);
+    }).observe(root!, { attributes: true, attributeFilter: ['data-screen', 'data-loading'] });
+  });
   await page.locator('#screen-menu [data-action="play"]').click();
   clicks += 1;
-  // Cualquier pantalla intermedia que exija otro click explícito es un gate.
+  const duringClick = await page.evaluate(() => Reflect.get(window, '__screens') as string[]);
+  expect(duringClick.filter((entry) => entry.includes(':boot/')), 'match load must not report boot').toEqual([]);
+  // Una pantalla distinta de la que ya se clickeó, y que no es playing, es un gate:
+  // exige otro click explícito. Seguir en el menú mientras la partida carga no lo es.
+  // Reportar boot en ese hueco sí lo es: el cover no puede mentir el flujo.
   for (let guard = 0; guard < 3 && (await app.getAttribute('data-screen')) !== 'playing'; guard += 1) {
     const screen = await app.getAttribute('data-screen');
+    if (screen === source) {
+      await page.waitForTimeout(300);
+      continue;
+    }
+    expect(screen, 'match load must not report boot').not.toBe('boot');
     await page.locator(`#screen-${screen} [data-action="play"]`).click();
     clicks += 1;
     await page.waitForTimeout(300);

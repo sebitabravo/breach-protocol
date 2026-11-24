@@ -142,6 +142,13 @@ a {
   display: block;
 }
 
+/* Match load is not boot. The flow screen stays put; the cover is its own state. */
+#app[data-loading="match"] #screen-boot {
+  display: flex;
+  z-index: 30;
+  background: var(--bg);
+}
+
 #app[data-screen="playing"] #gl,
 #app[data-screen="menu"] #gl,
 #app[data-screen="calibrate"] #gl,
