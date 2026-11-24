@@ -20,11 +20,12 @@ export const PRESETS: Record<QualityName, QualityPreset> = {
 };
 
 /**
- * Presupuesto de píxeles del drawing buffer por preset. `high` también tiene tope: sin él, un
- * 1600×900 a DPR 2 (5.76 MP con composer HalfFloat 4× MSAA, ~264 MB estimados) caía a ~45 fps
- * en un M3 (docs/PERFORMANCE_REPORT.md); con 3.5 MP sostiene 60 fps sin diferencia visible.
+ * Presupuesto de píxeles del drawing buffer por preset. Con el composer HalfFloat de `high`
+ * (4× MSAA, bloom y grade), 1.8 MP pasó la sonda inicial pero perdió frames en dos corridas
+ * completas aun sin el resolve de profundidad; 2.4 MP falló en el barrido. Se conserva 1.26 MP
+ * (docs/PERFORMANCE_REPORT.md). La escala adaptativa queda disponible para otras cargas.
  */
-export const PLAY_PIXEL_BUDGET: Record<QualityName, number> = { low: 154_000, medium: 540_000, high: 3_500_000 };
+export const PLAY_PIXEL_BUDGET: Record<QualityName, number> = { low: 154_000, medium: 540_000, high: 1_260_000 };
 
 /**
  * Tope duro de seguridad del factor adaptativo (T5b). El controlador de escala

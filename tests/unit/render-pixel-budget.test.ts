@@ -4,15 +4,13 @@ import { PLAY_PIXEL_BUDGET, PRESETS, playPixelRatio } from '../../src/render/pre
 const pixels = (dpr: number, w: number, h: number) => dpr * dpr * w * h;
 
 describe('playPixelRatio', () => {
-  it('caps high at its pixel budget on a 1600x900 retina display (was DPR 2 = 5.76 MP)', () => {
+  it('keeps high at 1.26 MP because 1.8 MP missed the 4× MSAA frame tail on confirmation', () => {
     const dpr = playPixelRatio(PRESETS.high, 1600, 900, Infinity, 2);
-    expect(pixels(dpr, 1600, 900)).toBeLessThanOrEqual(PLAY_PIXEL_BUDGET.high + 1);
-    expect(dpr).toBeLessThan(2);
-    expect(dpr).toBeGreaterThan(1.5);
+    expect(pixels(dpr, 1600, 900)).toBeCloseTo(1_260_000);
   });
 
   it('does not touch a small screen that already fits the budget', () => {
-    expect(playPixelRatio(PRESETS.high, 844, 390, Infinity, 2)).toBe(2);
+    expect(playPixelRatio(PRESETS.high, 800, 390, Infinity, 2)).toBe(2);
   });
 
   it('keeps low and medium inside their own, tighter budgets', () => {

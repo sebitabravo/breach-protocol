@@ -92,7 +92,7 @@ describe('overrides never touch preset-owned numbers', () => {
   });
 
   it('pixel budgets keep their pre-change values', () => {
-    expect(PLAY_PIXEL_BUDGET).toEqual({ low: 154_000, medium: 540_000, high: 3_500_000 });
+    expect(PLAY_PIXEL_BUDGET).toEqual({ low: 154_000, medium: 540_000, high: 1_260_000 });
   });
 
   it('playPixelRatio is unaffected by the gfx override inputs (same args, same ratio)', () => {

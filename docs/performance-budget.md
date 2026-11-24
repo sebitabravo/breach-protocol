@@ -123,6 +123,20 @@ la diferencia en `high` refleja el tamaño final del buffer con resolución adap
 [informe de la corrida](PERFORMANCE_REPORT.md#grade-cinematográfico-t4-antes-y-después) para los tiempos de CPU,
 el guion y las limitaciones; no se midió tiempo GPU del pase de forma aislada.
 
+### Control de escritorio a 60 Hz (T2/S6)
+
+Objetivo: `high` ≥ 59.6 fps, rAF p95 ≤ 18.0 ms y p99 ≤ 18.5 ms; `low` y `medium` a 60.0 fps.
+Apple M3, Chromium con ventana, 1600×900 CSS, DPR de dispositivo 2, 20 s tras 3 s de calentamiento.
+Dos corridas `high-final`: 60.0 fps en los tres presets; `high` p95 de 17.4 y 17.2 ms, p99 de 17.6 ms
+ambas veces. Ver [diagnóstico, barrido y cifras](PERFORMANCE_REPORT.md#high-a-60-hz-verificación-de-la-cola-p99).
+
+Se conserva **1.26 MP** en `high` (1496×841 a ese tamaño CSS): 1.8 MP falló las dos confirmaciones
+sin sonda y 2.4 MP falló el barrido. El target de escena 4× MSAA resuelve solo color; conserva profundidad
+para rasterizar. Bloom conserva tres mips y se suma en el grade, que no necesita profundidad.
+El target de escena final se estimó en **57.68 MiB**, no VRAM total. Se mantienen el shadow map
+2048², el grade completo, la paleta, el HUD y los tamaños táctiles. Los techos de `low` y `medium`
+no cambian (154 k y 540 k píxeles).
+
 ## Render en móvil emulado
 
 Presupuesto para el perfil reproducible `--mobile`: Chromium con ventana sobre Apple M3 (ANGLE/Metal),

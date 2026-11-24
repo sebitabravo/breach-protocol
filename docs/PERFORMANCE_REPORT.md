@@ -195,6 +195,96 @@ varían entre corridas (incluso en `low`, sin grade).
 La diferencia observada en `high` (p95 −15.9 ms, CPU p95 +0.1 ms) no aísla el costo del shader:
 el benchmark mide el frame completo, no tiempo GPU por pase, y la escala adaptativa siguió activa.
 
+## High a 60 Hz (T2/S6): diagnóstico y corrección
+
+Chromium con ventana sobre Apple M3 (ANGLE/Metal), 1600×900 CSS, DPR de dispositivo 2,
+20 s tras 3 s de calentamiento, mismo guion de práctica. Los comandos de navegador se corrieron
+uno a la vez; el navegador de MCP permaneció abierto e inactivo en `about:blank`, sin WebGL.
+`high60-before` midió `high` sin cambios; `high60-before-controls` midió `low,medium` en ese mismo build.
+`high60-after` midió los tres presets con el build final. No se cambió el benchmark.
+
+| Preset | FPS antes → después | rAF p50 / p95 / p99 antes (ms) | rAF p50 / p95 / p99 después (ms) | Canvas final antes → después |
+| --- | --- | --- | --- | --- |
+| low | 60.0 → 60.0 | 16.7 / 17.7 / 17.7 | 16.7 / 17.7 / 17.7 | 523×294 → 523×294 |
+| medium | 60.0 → 60.0 | 16.7 / 17.7 / 17.7 | 16.7 / 17.7 / 17.7 | 979×551 → 979×551 |
+| high | 49.1 → 60.0 | 16.7 / 33.7 / 50.5 | 16.7 / 17.7 / 17.7 | 1608×905 → 1496×841 |
+
+**Diagnóstico antes de editar.** Una sonda de cliente registró, por `renderGame`, el cambio de escala,
+el tiempo CPU de `applyAdaptiveScale`, los draws dentro de `shadowMap.render` y llamadas WebGL de
+asignación multisample, resolve y enlace. En 984 frames hubo **0 reconstrucciones de sombras**
+(0 draws y, por tanto, ningún costo de reconstrucción en la muestra), **0 enlaces de shader** y una
+revisión de programas constante. Hubo uploads recurrentes en todos los frames, no una ráfaga coincidente
+con los stalls. Cada frame tuvo dos `blitFramebuffer`: uno después de dibujar la escena y otro después
+que bloom escribiera de nuevo sobre el target multisample.
+
+- **18 cambios de escala**, con reasignación multisample en los 18; el frame de resize tomó **71.3 ms
+  mediana CPU**, hasta **201.1 ms**. De 149 intervalos mayores de 25 ms entre entradas a `renderGame`,
+  14 siguieron justo a un resize y **135** no. La reasignación explica los peores tirones, no la
+  pérdida sostenida de vsync a mayor tamaño.
+- Con escala fija de **0.60 (1.26 MP)** en el build original y todos los efectos, la sonda obtuvo
+  **59.9 fps / 17.5 ms p95**. A **3.5 MP** fijos, aun omitiendo solo la suma final de bloom y su
+  segundo resolve para el control, obtuvo **26.9 fps / 50.6 ms p95**. Estas pruebas aíslan el
+  tamaño y el costo de los resolves mejor que un p95 de dos vsync por sí solo; no asignan un tiempo
+  GPU limpio a cada shader. Las consultas GPU de la sonda incluyeron latencia en cola y no se usan
+  como costo aislado de los pases.
+- Poner solo el tope de 1.26 MP, con resolución adaptativa activa, no resultó robusto: una corrida
+  de los tres presets todavía dio **50.4 fps / 33.8 ms p95** en `high`. El build final suma el mismo
+  bloom (tres mips) dentro del grade, usando la textura ya resuelta y evitando un draw de pantalla
+  completa y el segundo resolve. Conserva el grade completo, 4× MSAA de escena, el mapa de sombras
+  2048² y la paleta. El costo visual aceptado es menor resolución en pantallas que exceden 1.26 MP;
+  no cambia el HUD ni los controles táctiles, y la escala adaptativa sigue disponible.
+
+**Repetibilidad.** `high60-after` cumplió los tres objetivos en la misma corrida. Las dos ejecuciones
+adicionales del comando exacto `bun run bench:frames --label high60 --presets low,medium,high`
+dieron **59.7 y 60.0 fps / 17.7 ms p95** en `high`, **60.0** en `low` y **59.7 y 59.5** en `medium`.
+Por tanto, el umbral de `high` se reprodujo; no se demostró 60.0 exactos de `medium` en todas las
+repeticiones. Su ruta y su presupuesto no cambiaron. Cero errores de consola o página en esas corridas.
+
+## High a 60 Hz: verificación de la cola p99
+
+Mismo Apple M3, Chromium con ventana, 1600×900 CSS, DPR 2, 20 s tras 3 s de calentamiento,
+un benchmark activo a la vez; el navegador MCP quedó inactivo en `about:blank` sin WebGL.
+`high-p99-a` (sin sonda, build anterior a este ajuste) dio **55.7 fps / 33.0 ms p95 / 34.3 ms p99**.
+Con `test-results/high-tail-probe.mjs` se anotó cada intervalo del propio rAF del benchmark con
+la escala y los eventos WebGL del frame anterior. Se contó como pérdida un intervalo > 25 ms.
+
+| Muestra instrumentada en 1.26 MP | Intervalos rAF | Cambios de escala | Frames con reasignación MSAA | Intervalos > 25 ms | Justo después de resize | FPS / p95 / p99 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Build anterior (`high-p99-probe`) | 1202 | 0 | 0 | 12 | 0 | 59.4 / 17.7 / 18.3 |
+| Solo resolve de color, control en el build anterior | 1221 | 0 | 0 | 5 | 0 | 59.8 / 17.7 / 17.7 |
+| Resolve de color y grade sin adjunto de profundidad (`high-p99-sweep-126`) | 1197 | 0 | 0 | 2 | 0 | 59.9 / 17.6 / 17.7 |
+
+Los 12 intervalos largos sin cambios de escala ni reasignaciones refutan que el resize explique esta cola.
+Tampoco hubo draws de sombras ni enlaces de shaders dentro de esas muestras. La corrección elimina
+la copia de profundidad que bloom y grade nunca leen y deja el target de grade sin profundidad.
+El mundo sigue haciendo tests de profundidad con 4× MSAA; se mantienen el grade completo, los tres
+mips de bloom, las sombras 2048² y la paleta. A tope de 1.26 MP, CPU `renderGame` p95/p99 pasó de
+4.7/7.2 a 2.0/2.8 ms entre muestras instrumentadas. Es tiempo del frame completo, no costo GPU aislado.
+No se cambió la ruta de resize: no hubo un frame de cambio de escala cuyo costo medir a 1.26 MP.
+
+### Barrido de nitidez con el nuevo resolve
+
+La sonda fijó el techo candidato antes del calentamiento, sin desactivar la escala adaptativa.
+Los resultados de confirmación se midieron sin sonda, con el techo compilado en cada build.
+
+| Techo | Canvas final | FPS | rAF p50 / p95 / p99 (ms) | Resizes / intervalos > 25 ms / justo después de resize | Decisión |
+| --- | --- | ---: | --- | --- | --- |
+| 1.26 MP | 1496×841 | 59.9 | 16.7 / 17.6 / 17.7 | 0 / 2 / 0 | Confirmó dos veces sin sonda |
+| 1.8 MP | 1788×1006 | 60.0 | 16.7 / 17.7 / 17.7 | 0 / 0 / 0 | No confirmó: 55.7 y 58.2 fps, p99 34.4 y 33.5 ms |
+| 2.4 MP | 2065×1161 | 51.0 | 16.7 / 33.6 / 49.0 | 16 / 162 / 10 | Falló antes de confirmar; 152 intervalos largos sin resize inmediatamente anterior |
+
+Se conserva **1.26 MP**: el mayor techo que pasó también las dos corridas completas de
+`bun run bench:frames --label high-final --presets low,medium,high` sin sonda.
+
+| Preset | Corrida 1: FPS · p50 / p95 / p99 (ms) | Corrida 2: FPS · p50 / p95 / p99 (ms) |
+| --- | --- | --- |
+| low | 60.0 · 16.7 / 17.4 / 17.6 | 60.0 · 16.7 / 17.4 / 17.6 |
+| medium | 60.0 · 16.7 / 17.2 / 17.6 | 60.0 · 16.7 / 17.4 / 17.6 |
+| high | 60.0 · 16.7 / 17.4 / 17.6 | 60.0 · 16.7 / 17.2 / 17.6 |
+
+Sin errores de consola ni página. Se cumple el límite p99 de 18.5 ms; un percentil por sí solo no
+cuenta todos los frames perdidos. Los conteos de pérdidas de la sonda se reportan por separado.
+
 ## Pendiente
 
 - Medir a 120 Hz: el criterio de subida de `auto` cambia (los frames de 8.3 ms ya cumplen el umbral viejo de 12 ms).

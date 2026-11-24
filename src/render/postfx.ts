@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -53,13 +54,71 @@ function trimBloomMips(pass: UnrealBloomPass, preset: QualityName): void {
   for (let i = levels; i < factors.length; i += 1) factors[i] = 0;
 }
 
-function createGrade(full: boolean): ShaderPass {
+const BLUR_X = new THREE.Vector2(1, 0);
+const BLUR_Y = new THREE.Vector2(0, 1);
+
+/** High keeps the stock bloom kernels/composite, but never writes back into the MSAA scene. */
+class BloomTexturePass extends UnrealBloomPass {
+  private readonly quad = new FullScreenQuad();
+
+  constructor(size: THREE.Vector2) {
+    super(size, BLOOM.strength, BLOOM.radius, BLOOM.threshold);
+    trimBloomMips(this, 'high');
+    // These are full-target overwrites. No clear, depth attachment or MSAA resolve needed.
+    for (const target of [this.renderTargetBright, ...this.renderTargetsHorizontal, ...this.renderTargetsVertical]) {
+      target.depthBuffer = false;
+    }
+    for (const material of [this.materialHighPassFilter, ...this.separableBlurMaterials, this.compositeMaterial]) {
+      material.depthTest = false;
+      material.depthWrite = false;
+      material.blending = THREE.NoBlending;
+    }
+  }
+
+  get texture(): THREE.Texture { return this.renderTargetsHorizontal[0].texture; }
+
+  override render(renderer: THREE.WebGLRenderer, _write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget): void {
+    const extract = this.materialHighPassFilter;
+    extract.uniforms.tDiffuse.value = read.texture;
+    this.draw(renderer, this.renderTargetBright, extract);
+    let input = this.renderTargetBright.texture;
+    for (let i = 0; i < this.nMips; i += 1) {
+      const blur = this.separableBlurMaterials[i];
+      const horizontal = this.renderTargetsHorizontal[i];
+      const vertical = this.renderTargetsVertical[i];
+      blur.uniforms.colorTexture.value = input;
+      blur.uniforms.direction.value = BLUR_X;
+      this.draw(renderer, horizontal, blur);
+      blur.uniforms.colorTexture.value = horizontal.texture;
+      blur.uniforms.direction.value = BLUR_Y;
+      this.draw(renderer, vertical, blur);
+      input = vertical.texture;
+    }
+    this.compositeMaterial.uniforms.bloomRadius.value = this.radius;
+    this.draw(renderer, this.renderTargetsHorizontal[0], this.compositeMaterial);
+  }
+
+  private draw(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, material: THREE.ShaderMaterial): void {
+    this.quad.material = material;
+    renderer.setRenderTarget(target);
+    this.quad.render(renderer);
+  }
+
+  override dispose(): void {
+    this.materialHighPassFilter.dispose();
+    this.quad.dispose();
+    super.dispose();
+  }
+}
+
+function createGrade(full: boolean, bloomTexture?: THREE.Texture): ShaderPass {
   const pass = new ShaderPass({
     name: 'CinematicGrade',
-    defines: full ? { FULL_GRADE: 1 } : {},
+    defines: { ...(full ? { FULL_GRADE: 1 } : {}), ...(bloomTexture ? { ADD_BLOOM: 1 } : {}) },
     uniforms: {
       tDiffuse: { value: null },
       uBase: { value: new THREE.Color(PALETTE.bg) },
+      ...(bloomTexture ? { tBloom: { value: null } } : {}),
       ...(full ? { uGrainPhase: { value: 0 } } : {}),
     },
     vertexShader: /* glsl */ `
@@ -73,12 +132,20 @@ function createGrade(full: boolean): ShaderPass {
       varying vec2 vUv;
       uniform sampler2D tDiffuse;
       uniform vec3 uBase;
+      #ifdef ADD_BLOOM
+        uniform sampler2D tBloom;
+      #endif
       #ifdef FULL_GRADE
         uniform float uGrainPhase;
         const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
       #endif
       void main() {
         vec4 source = texture2D(tDiffuse, vUv);
+        #ifdef ADD_BLOOM
+          // Three's non-premultiplied additive blend, before the linear grade.
+          vec4 bloom = texture2D(tBloom, vUv);
+          source += vec4(bloom.rgb * bloom.a, bloom.a);
+        #endif
         vec3 rgb = source.rgb;
         float peak = max(max(rgb.r, rgb.g), rgb.b);
 
@@ -105,6 +172,7 @@ function createGrade(full: boolean): ShaderPass {
       }
     `,
   });
+  if (bloomTexture) pass.uniforms.tBloom.value = bloomTexture;
   pass.material.toneMapped = false;
   pass.material.depthTest = false;
   pass.material.depthWrite = false;
@@ -218,21 +286,34 @@ export class PostFx {
     const target = new THREE.WebGLRenderTarget(this.width, this.height, {
       type: THREE.HalfFloatType,
       samples: this.plan.msaaSamples,
+      // High's bloom and grade sample only the resolved color. Keep depth for
+      // 4× scene rasterization, but don't copy it to the single-sample buffer.
+      resolveDepthBuffer: this.quality !== 'high',
     });
     const composer = new EffectComposer(this.renderer, target);
     composer.addPass(new RenderPass(this.scene, this.camera));
+    let bloomTexture: THREE.Texture | undefined;
     if (this.plan.bloom) {
-      const bloom = new UnrealBloomPass(new THREE.Vector2(this.width, this.height), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
-      trimBloomMips(bloom, this.quality);
-      composer.addPass(bloom);
+      const size = new THREE.Vector2(this.width, this.height);
+      if (this.quality === 'high') {
+        const bloom = new BloomTexturePass(size);
+        bloomTexture = bloom.texture;
+        composer.addPass(bloom);
+      } else {
+        const bloom = new UnrealBloomPass(size, BLOOM.strength, BLOOM.radius, BLOOM.threshold);
+        trimBloomMips(bloom, this.quality);
+        composer.addPass(bloom);
+      }
     }
     const output = new OutputPass();
     if (this.quality !== 'low') {
-      const grade = createGrade(this.quality === 'high');
+      const grade = createGrade(this.quality === 'high', bloomTexture);
       this.grainPhase = grade.uniforms.uGrainPhase;
       // Grade and OutputPass swap once each, so RenderPass always starts in
       // renderTarget2 (MSAA). The fullscreen intermediate needs no MSAA resolve.
       composer.writeBuffer.samples = 0;
+      // The high grade overwrites color and never tests or writes depth.
+      if (this.quality === 'high') composer.writeBuffer.depthBuffer = false;
       composer.addPass(grade);
     }
     composer.addPass(output);
