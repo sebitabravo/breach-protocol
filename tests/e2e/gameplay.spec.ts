@@ -208,7 +208,7 @@ test('real terminal completes tutorial into campaign hand-off; a wall hit emits 
     return !!wall && fx.sparks.visible && fx.sparkLife.some((life: number, index: number) =>
       life > 0 && Math.abs(fx.sparkPos[index * 3 + 2] - wall.c) < 0.6);
   }, { wallHit: EVT.wallHit }, { timeout: 3000 });
-  await expect(page.locator('#tut-title')).toHaveText('Activar terminal');
+  await expect(page.locator('#tut-title')).toHaveText('Activar un terminal');
   // Route around the cover: from the south wall use x=11.8, then the east terminal.
   await page.evaluate(({ I, INPUT_LEN }) => {
     const { engine } = window.__BREACH__ as unknown as { engine: Engine };

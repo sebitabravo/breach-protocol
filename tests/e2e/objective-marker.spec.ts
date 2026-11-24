@@ -50,7 +50,7 @@ async function enterTerminalStep(page: Page) {
   await page.keyboard.press('Enter');
   await expect(page.locator('#tut-index')).toHaveText('2');
   await page.keyboard.press('Enter');
-  await expect(page.locator('#tut-body')).toHaveText('Seguí el rombo hasta la terminal marcada. Mantené el botón Ⓔ hasta llenar la barra.');
+  await expect(page.locator('#tut-body')).toHaveText('Sigue el rombo hasta el terminal marcado. Mantén el botón Ⓔ hasta llenar la barra.');
   await expect(page.locator(`${marker} [data-objective-name]`)).toHaveText('Terminal 02');
 }
 
@@ -106,7 +106,7 @@ test.describe('objective guidance', () => {
     if (process.env.ART_CAPTURE === '1') await page.screenshot({ path: '/tmp/obj-tutorial.png' });
     await drive(page, -0.05, 11.8, 3.2);
     await expect(cue).toHaveAttribute('data-mode', 'onscreen');
-    await expect(cue.locator('[data-objective-hold]')).toHaveText('mantené Ⓔ');
+    await expect(cue.locator('[data-objective-hold]')).toHaveText('mantén Ⓔ');
     await expect(cue.locator('[data-objective-hold]')).toBeVisible();
     await expect(distance).toBeHidden();
     await checkClear(page);
