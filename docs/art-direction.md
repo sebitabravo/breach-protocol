@@ -1,20 +1,16 @@
-# Dirección de arte — SECTOR 01 / Control de Acceso
+# Dirección de arte — Resolución / Sector 01: Control
 
-El [ADR 0002](adr/0002-visual-direction.md) fija el fondo azul-negro, los marcos de 1 px y la menta reservada para acciones y objetivos. En la arena, los tubos cian son iluminación de trabajo y el naranja identifica servicio y peligro ambiental. Nada de esto cambia las superficies de colisión.
+## Puesto de control, no simulación militar
 
-## Valores medidos
+El menú inicial y la arena parten de un azul-negro; el HUD conserva las superficies casi monocromas de Resolución. Los marcos de 1 px separan funciones sin ocupar espacio visual. Geist Mono organiza las etiquetas, los valores y la ficha de inspección; Geist Pixel se reserva para títulos y numerales de exhibición. La menta marca acciones y estados confirmados; en el mundo, el cian es luz de trabajo y el ámbar indica servicio o peligro ambiental. El [ADR 0002](adr/0002-visual-direction.md) es un antecedente de paleta, no un inventario de los tokens actuales.
 
-Referencia previa: medianas de parches de 15 × 15 px de `/tmp/real-play.png` (1280 × 720, alto, ACES a 1,08). Los centros son coordenadas CSS de esa captura; Y′ es luma de pantalla (Rec. 709 sobre RGB sRGB de 8 bits), no luminancia física.
+El juego en arena conserva la jerarquía de un panel técnico. Fuera de la partida, el menú, la carga, el briefing y el resultado toman ese mismo lenguaje a un registro cinematográfico: informe del sector, estado de la red y registro final sobre la escena. El sistema de navegación y el texto no dependen de que arranque WebGL. La [spec de interfaz](../tests/e2e/premium.spec.ts) comprueba el contraste de las etiquetas secundarias del menú sobre la arena y sobre blanco, el briefing sin animación bajo movimiento reducido y la disposición del HUD en escritorio y retrato; no equivale a una auditoría completa.
 
-| Parche | Centro | RGB mediano | Y′ |
-|---|---:|---:|---:|
-| Piso, sin brillo directo | (590, 652) | 24 / 31 / 35 | 29,8 |
-| Hormigón con luz del pilar | (676, 298) | 27 / 43 / 48 | 40,0 |
-| Cobertura metálica, luz de servicio | (224, 387) | 96 / 50 / 25 | 58,1 |
-| Piso, reflejo central | (640, 480) | 192 / 200 / 201 | 198,4 |
-| Perímetro en sombra | (406, 323) | 10 / 21 / 26 | 19,0 |
+## La ficción se escribe como un procedimiento
 
-La escalera de albedo es piso < hormigón < cobertura; la luz y el brillo no conservan ese orden en toda la pantalla. En `/tmp/final-play.png`, el mismo parche central baja de Y′ 198,4 a 31,2 (RGB mediano 24 / 33 / 34) y ya no forma una mancha blanca. Algunas paredes a distancia aún pierden relieve.
+SEBITA es el consorcio que opera el complejo. **BREACH PROTOCOL** es su procedimiento de purga de personal; **ARGOS** es el supervisor que ejecuta una orden para reducir el costo del turno, no una máquina rebelde. El jugador es el operador de contención 07: debe devolver presión al sistema antes de que la purga interrumpa el soporte de las nueve personas en criopreservación. Cada terminal reactivado deja constancia de su firma.
+
+Control, Criopreservación y Archivo tienen briefing y debrief propios. El registro de ARGOS usa la voz de un procedimiento (estados, costos y firmas, no amenazas); el de Archivo identifica a la Dirección de Operaciones como autora de la orden. La [copia en español neutro y su espejo en inglés](../src/i18n/catalog.ts) sostienen ese punto de vista en vez de explicar la historia desde fuera.
 
 ## Materiales y luces
 
@@ -50,26 +46,29 @@ Los acabados del mundo se eligen por cara en el mismo lote metálico, no por mat
 
 Los efectos del mundo comparten una malla instanciada de tarjetas y una de casquillos. Bajo/medio comparten además el destello enemigo y 1 trazadora en ese lote; alto conserva el destello enemigo y 64 trazadoras. El destello del jugador viaja con el arma en su propio pase. Medio usa un nivel de bloom y alto tres. No se agregan estados de simulación; se usa el orden real del ABI (`wallHit`/`enemyHit` antes de `shot`). Las tarjetas visuales no tienen su propia colisión ni emiten eventos.
 
-`PREM_CAPTURE=1 bunx playwright test tests/e2e/premium.spec.ts` sirve `dist/` y escribe `/tmp/prem-{spawn,landmark,impact,menu,results,mobile}.png`. Los contadores reales a 1280×720, con impactos/casquillos y nodo rastreado, fueron:
+El humo ondula sin refracción de pantalla; los casquillos no chocan con cada elemento de escenografía. Desde el punto de aparición en retrato, la esclusa queda mayormente fuera del campo frontal.
 
-| Preset | Primer cuadro (incluye refresco de sombra cuando aplica) | Cuadro estable |
-|---|---:|---:|
-| Alto | 33 draws / 78.692 tris | 29 / 40.986 |
-| Medio | 29 draws / 78.688 tris | 25 / 40.982 |
-| Bajo | 19 draws / 40.976 tris | 19 / 40.976 |
+## Contacto con el suelo y escenografía industrial
 
-La revisión de interfaz cubre menú, briefing, juego, las cinco pestañas de pausa y resultados a 1280×720, 1024×768, 390×844 y 320×640, con desplazamiento vertical donde corresponde. Cero errores de consola/página en esas sesiones. La captura de resultados usa un final controlado en el límite de la interfaz, no una partida ganada. El humo ondula sin refracción de pantalla; los casquillos no chocan con cada elemento de escenografía. Desde el spawn en retrato, la esclusa queda mayormente fuera del campo frontal.
+Las tarjetas de sombra de contacto atenúan el borde de apoyo de cajas, pilares, carga y elementos de servicio. Siguen disponibles en bajo y con la niebla decorativa desactivada. Las huellas de los robots se actualizan con su posición y se desvanecen al caer. Tanto las tarjetas fijas como las móviles comparten el lote de atmósfera: no hay una llamada de dibujo por objeto ni oclusión ambiental en espacio de pantalla.
 
-## Revisión visual
+Las jardineras tropicales se retiraron de Control. En su lugar hay cilindros sujetos con bandas, palés con una caja, una bobina y un tope de servicio junto al muro. Las cargas varían en altura y giro sobre la cobertura existente. Los biseles dibujan bordes de luz; ni las cargas ni las tarjetas cambian los límites de colisión. El núcleo lleva el rótulo frontal `SECTOR 01`; la otra marca está en el muro de entrada, detrás del punto de aparición, en vez de repetir el texto en dos paneles contiguos.
 
-- **Pilares:** dobles pilastras, luz rasante y estarcido `SECTOR 01`; el contraste del grano baja a distancia.
-- **Cobertura:** biseles, paneles hundidos, nervios y banda de peligro; el acero diamantado se repite demasiado en el techo.
-- **Servicios:** tubos rígidos, bucles de cable y ventilas de lamas; las ventilas se leen mejor al acercarse al perímetro.
-- **Plantas:** dos jardineras de hojas plegadas; visibles, aunque estilizadas y facetadas.
-- **Piso:** húmedo, con brillo rugoso y bandas, no reflejo de pantalla.
-- **Color y atmósfera:** naranja bajo y cian arriba, niebla de distancia y halos locales. Bloom en medio/alto; no se usa en bajo.
-- **Armas:** tres siluetas procedurales, con marcas y piezas móviles; ver el desglose y la variante de respaldo a continuación.
-- **HUD:** el degradado superior protege la puntuación y los objetivos sin cambiar las luminarias; el simulador no repite su etiqueta.
+## Grade y opciones de calidad
+
+El grade de la arena opera en HDR lineal después del bloom opcional. `OutputPass` hace el mapeo de tonos y la conversión a sRGB; el HUD en DOM y el pase directo del arma quedan fuera del grade.
+
+| Preset | Grade | Bloom por defecto |
+|---|---|---|
+| Bajo | Ninguno; render directo salvo que se fuerce bloom | No |
+| Medio | Levanta los negros hacia el azul-negro de la escena y aplica una viñeta suave | Un nivel |
+| Alto | Añade separación de tonos en sombras neutras y grano monocromo en medios tonos | Tres niveles |
+
+Con movimiento reducido el grano de alto conserva una fase fija. Apagar bloom en medio o alto no quita el grade ni el MSAA 4× del target de escena. El grade añade un draw en esos presets, sin reservar un target adicional: usa el segundo buffer del compositor, sin MSAA. El [informe de performance](PERFORMANCE_REPORT.md#grade-cinematográfico-t4-antes-y-después) documenta el costo observado del frame completo, no el tiempo GPU aislado del shader.
+
+## Capturas y alcance de la revisión
+
+`PREM_CAPTURE=1 bunx playwright test tests/e2e/premium.spec.ts --project=chromium` sirve `dist/` y escribe `/tmp/prem-*.png`. Las [capturas del README](../README.md#más-capturas) vienen de esa ruta; la de resultados representa un final controlado del simulador, no una partida ganada. La spec comprueba menú, instrucciones, HUD, pausa y resultados a 1280×720, 1024×768, 390×844 y 320×640 en Chromium headless táctil. La prueba del renderer dispara contra colisiones de Control y compara el primer cuadro y un cuadro estable con los techos de 20, 30 y 60 draws para bajo, medio y alto.
 
 ## Consolas de red (Rewards/interactables: 1 → 2)
 
@@ -83,7 +82,7 @@ La silueta de 2,70 m separa pedestal, teclado inclinado, monitor hundido y baliz
 
 Con movimiento reducido no hay giro, pulso, destello ni desplazamiento del registro. El metal/hormigón se incorporan a los lotes PBR existentes; un solo draw instanciado comparte los tres estados y un atlas canvas. El atlas repinta a un máximo de 10 Hz si cambia un monitor visible o rastreado. No se suma otro borde emisivo al objetivo.
 
-`TERM_CAPTURE=1 bunx playwright test tests/e2e/terminal-console.spec.ts` captura desde `dist/` en Chromium táctil (`/tmp/term-{20m,8m,close,channel,flash,active,mobile}.png`, más las tres tomas en gris). En alto, los cuadros estables del sector registraron **22–24 draws, 31.250–31.666 triángulos**. La comparación con el lote dinámico oculto midió **+1 draw total**; la vista de 8 m previa al cambio registró 21 draws y 23.198 triángulos. No basta para un 3: el monitor se pierde de perfil y no se verificó lectura durante un giro rápido o bajo combate.
+`TERM_CAPTURE=1 bunx playwright test tests/e2e/terminal-console.spec.ts` captura desde `dist/` en Chromium táctil (`/tmp/term-{20m,8m,close,channel,flash,active,mobile}.png`, más las tres tomas en gris). En la revisión de consolas, anterior al pase de contacto y grade, los cuadros estables del sector en alto registraron **22–24 draws, 31.250–31.666 triángulos**. La comparación con el lote dinámico oculto midió **+1 draw total**; la vista de 8 m previa al cambio registró 21 draws y 23.198 triángulos. No basta para un 3: el monitor se pierde de perfil y no se verificó lectura durante un giro rápido o bajo combate.
 
 ## Viewmodels (Hero/player: 1,5 → 2)
 
@@ -95,13 +94,13 @@ Con movimiento reducido no hay giro, pulso, destello ni desplazamiento del regis
 
 Los biseles captan el borde de luz; el polímero mate `#222932`, el caucho y el metal fresado son lotes distintos. Se reutilizan los mapas `metal_*` de la arena con el relieve y el patrón de placa atenuados. Los códigos, números de serie y triángulos son estarcidos geométricos. El punto del AR-04 se intensifica en ADS. Los eventos `shot` mueven la corredera/cerrojo y calientan brevemente la boca; ni esa animación ni las envolventes locales de contacto de empuñadura/guardamanos cambian la colisión simulada. El destello y la trazadora parten del ánima abierta. El encuadre de cadera se verificó en 1280×720, 1280×590 y 390×844. Los guantes se descartaron: los dedos parecían piezas sueltas y no justificaban tapar la silueta.
 
-El juego no solicita GLB por defecto. Para comparar con Kenney, abrir `/?viewmodel=kenney` (`Renderer.Hooks.authoredViewmodel: false` para un consumidor del renderizador). Si falla la carga, queda el modelo procedural. El respaldo no cambia los archivos CC0.
+El juego no solicita GLB por defecto. Para comparar con Kenney, abrir `/?viewmodel=kenney` (`Renderer.Hooks.authoredViewmodel: false` para un consumidor del renderizador). Si falla la carga, queda el modelo procedural. La procedencia de los GLB, los atlas y sus licencias está en [los créditos](../THIRD_PARTY_NOTICES.md#assets-del-juego).
 
-La arena se dibuja a 75° verticales (ACES y bloom en medio/alto). Después se limpia solo profundidad y se dibuja el arma a 70°, con plano cercano a 0,025 m: la lente más estrecha conserva las proporciones del primer plano. El arma tiene luces propias de hemisferio, clave, relleno y cámara, y usa el mismo PMREM. Su pase directo mantiene ACES pero no recibe bloom ni MSAA del compositor; el destello lleva un halo suave en su propia textura. Trazadoras, humo, picaduras, chispas y casquillos siguen usando profundidad de la arena.
+La cámara de arena usa 75° verticales. Después se limpia solo profundidad y se dibuja el arma a 70°, con plano cercano a 0,025 m: la lente más estrecha conserva las proporciones del primer plano. El arma tiene luces propias de hemisferio, clave, relleno y cámara, y usa el mismo PMREM. Su pase directo mantiene ACES pero no recibe bloom, grade ni MSAA del compositor; el destello lleva un halo suave en su propia textura. Trazadoras, humo, picaduras, chispas y casquillos siguen usando profundidad de la arena.
 
 Una consulta visual del rayo de mira contra los AABB del sector empieza a recoger el arma a 1,35 m y llega al máximo a 0,42 m. Acorta el alcance visual hasta un 24 %, baja el anclaje 6 cm e inclina el cañón unos 6°; vuelve a su posición algo más despacio que al recogerse. No cambia la mira, la colisión ni el disparo simulado. Es un rayo central, no un volumen del arma: las aristas laterales no activan por sí solas el gesto.
 
-`ART_CAPTURE=1 bunx playwright test tests/e2e/assets-review.spec.ts` sirve `dist/` y captura Chromium táctil en `/tmp/vm-{wall,ads-wall,play,mobile}.png`, además de las fichas `/tmp/hero-{sidearm,rifle,scatter,play,ads,mobile}.png` y sus primeros planos en gris. La prueba empuja al jugador contra el pilar del sector y compara la máscara del arma del cuadro real con la del arma aislada; sin limpiar profundidad, la silueta desaparece en bajo. El presupuesto anterior mide el modelo sin destello. Un disparo con el AR-04 a 1280×720, sin reconstrucción de sombras, registró:
+`ART_CAPTURE=1 bunx playwright test tests/e2e/assets-review.spec.ts` sirve `dist/` y captura Chromium táctil en `/tmp/vm-{wall,ads-wall,play,mobile}.png`, además de las fichas `/tmp/hero-{sidearm,rifle,scatter,play,ads,mobile}.png` y sus primeros planos en gris. La prueba empuja al jugador contra el pilar del sector y compara la máscara del arma del cuadro real con la del arma aislada; sin limpiar profundidad, la silueta desaparece en bajo. El presupuesto anterior mide el modelo sin destello. La revisión de armas, anterior al pase de contacto y grade, registró estos contadores para un disparo con el AR-04 a 1280×720 sin reconstrucción de sombras:
 
 | Preset | Mundo (incluye post) | Arma + destello | Total |
 |---|---:|---:|---:|

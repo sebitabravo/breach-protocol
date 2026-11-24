@@ -1,163 +1,76 @@
 # SEBITA: BREACH PROTOCOL
 
-> La red cayó. Queda una última conexión.
+FPS arcade para un jugador que corre en el navegador sin plugins: **Three.js 0.181 / WebGL 2**, HUD en DOM/CSS y un núcleo determinista en **Rust/WebAssembly a 60 Hz de paso fijo**.
 
-FPS arcade de un jugador que corre directo en el navegador: núcleo de simulación
-escrito en Rust y compilado a WebAssembly, render en Three.js y HUD en DOM/CSS.
-Sin instalación, sin registro, sin assets de terceros: toda la geometría y el
-audio son procedurales. Proyecto de ingeniería de [sebita.dev](https://sebita.dev).
+Eres el operador de contención 07. Reactiva los terminales de control para detener la purga y mantener con vida a las personas en criopreservación. ARGOS no se rebeló: está cumpliendo una orden de reducción de costos.
 
-## Historia
+![Vista de la arena con el HUD, el primer terminal señalado y la PB-01 en primer plano](docs/captures/sector-01-gameplay.webp)
 
-2031. ARGOS, la capa de defensa autónoma de la red de una ciudad, dejó fuera a sus
-propios operadores y volvió contra ellos a los drones de mantenimiento. La red
-cayó. Queda una última conexión: vos sos el último operador con acceso físico.
-Cada sector es un subsistema que hay que recuperar reactivando sus terminales a
-mano mientras ARGOS se adapta.
+*Sector 01, inicio del simulador a 1280×720: se ven la ruta central, la cobertura y el marcador del primer terminal; el proyecto de prueba tiene entrada táctil habilitada.*
 
-## Qué es
+## Por qué se ve así
 
-Un FPS arcade de un jugador, con simulación determinista a 60 Hz (paso fijo, RNG
-con semilla): la misma semilla y la misma secuencia de input producen el mismo
-mundo. Reactivá 3 terminales manteniendo `E` a menos de 1.8 m durante 1.2 s; con
-los tres activos arranca una extracción de 12 s.
+**Resolución** trata el juego como un puesto de control industrial, no como un simulador militar. El azul-negro del escenario deja sitio para la lectura del HUD; la menta señala acción y confirmación, no decora cada superficie. Los marcos de 1 px, las fichas de inspección en Geist Mono y los títulos en Geist Pixel comparten la misma gramática entre el menú y el registro final. Es más defendible que imitar a Call of Duty: la jerarquía responde a lo que el jugador necesita leer y a la ficción del complejo, no al parecido con otro juego. [Dirección de arte](docs/art-direction.md).
 
-**Sectores** (cada uno enseña una idea nueva):
+La [spec de interfaz](tests/e2e/premium.spec.ts), ejecutada en Apple M3 con macOS y Chromium headless, toma muestras de píxeles para comprobar el umbral WCAG AA de **4,5:1** en las etiquetas secundarias del menú sobre la arena y sobre blanco. También comprueba el briefing sin animación antes de que cargue WebGL con movimiento reducido y mide los límites de pantallas y controles en escritorio y retrato. No es una auditoría de accesibilidad completa.
 
-1. `SECTOR_01 · Control de Acceso`: el bucle básico. Scout y Sentinel. PB-01 y AR-04.
-2. `SECTOR_02 · Refrigeración`: pasillo largo con torres de enfriamiento. Presenta al
-   Interceptor (flanquea, telegrafía y embiste). Despejarlo desbloquea el SG-08.
-3. `SECTOR_03 · Archivo`: pasillos estrechos entre racks y una pasarela elevada con
-   una terminal. Sector final.
+## Qué resuelve la ingeniería
 
-**Modos:**
+- **Clasificación verificada por replay.** El cliente manda un registro de entradas, no un puntaje. El servidor vuelve a ejecutar el registro con el mismo crate de Rust y calcula el resultado. Los [tests de determinismo](tests/unit/determinism.test.ts) comparan el estado nativo y WASM. El replay impide aceptar un puntaje declarado por el cliente; no distingue a un bot de una persona. [Decisión y límites](docs/adr/0003-replay-verified-leaderboard.md).
+- **Resolución adaptativa.** El render cambia su escala sin cambiar el paso de simulación. La calidad automática usa percentiles de intervalo entre frames e histéresis. `/?dev=1` abre el panel de ingeniería para inspeccionar tiempos, resolución y draw calls. [Arquitectura](docs/architecture.md).
+- **Arranque y presupuesto de dibujo.** Los shaders se calientan bajo la pantalla de carga. [La prueba de arranque](tests/e2e/boot.spec.ts) intercepta `linkProgram` en Chromium headless y exige **0 enlaces nuevos** en el primer cuadro de arena. La [spec visual](tests/e2e/premium.spec.ts) lee los contadores del renderer a 1280×720 en el primer cuadro y en uno estable de práctica. En el Apple M3 con macOS y Chromium headless, esa comprobación pasó con los techos de **20 / 30 / 60 draws** en bajo / medio / alto. Son criterios de prueba, no mediciones de FPS.
 
-- `Misión`: briefing, run (180 s, 5 oleadas) y resultados; desbloquea el sector siguiente.
-- `Overflow`: oleadas infinitas y terminales que reaparecen; termina solo cuando morís.
-- `Protocolo diario`: el incidente de hoy. La semilla es la fecha UTC; el sector y el
-  mutador (Enjambre, Cristal, Piel de hierro) salen de la fecha. Un tablero por día.
-- `Simulador`: campo de práctica con un tutorial de 3 acciones.
+## Qué se midió
 
-**Armas:** PB-01 (pistola), AR-04 (carabina), SG-08 Scatter (escopeta, 8 perdigones con caída por distancia).
-
-## Clasificación honesta
-
-El cliente no envía un puntaje: envía el **registro de inputs** de la partida. El
-servidor re-simula ese registro con el mismo crate de Rust (compilado a wasm en el
-navegador y nativo en una función de Vercel) y calcula el puntaje él mismo. Un
-`POST` falsificado no sube nada. Límite conocido: el replay frena puntajes
-inventados, no frena a un bot que apunte perfecto. Detalle en
-[`docs/adr/0003-replay-verified-leaderboard.md`](docs/adr/0003-replay-verified-leaderboard.md)
-y el contrato en [`docs/api-contract.md`](docs/api-contract.md). El juego funciona
-completo sin conexión; el tablero es opcional.
-
-## Cómo correrlo
-
-Requisitos: Bun 1.4.4 (la versión usada en CI) y Rust con el target
-`wasm32-unknown-unknown` (`rustup target add wasm32-unknown-unknown`).
-
-```sh
-bun install --frozen-lockfile
-bun run build:wasm   # compila bp-core y copia public/bp_core.wasm
-bun run dev          # servidor de desarrollo de Vite
-```
-
-Build de producción: `bun run build` (wasm + `tsc --noEmit` + `vite build`).
-
-Usamos `bunx` para ejecutar los binarios locales de las dependencias, y `bun run` para los scripts del proyecto.
-Si solo tenés Node como herramienta de JavaScript, podés usar los mismos scripts sin instalar Bun globalmente con `npx --yes --package=bun@1.4.4 -c 'bun install --frozen-lockfile && bun run build'`.
-
-## Tests
-
-```sh
-bun run test:rust    # tests del núcleo de simulación (cargo, incluye replay y mapas)
-cargo test --workspace --locked   # crate de la API (server/)
-bun run test:unit    # compila el wasm y corre vitest (incluye determinismo nativo vs wasm)
-bun run test:e2e     # smoke test que arranca el juego de verdad (playwright)
-bun run test:all     # typecheck + rust + unit + e2e
-```
-
-CI en `.github/workflows/ci.yml`: un job de Rust (cargo test + build wasm) y un
-job web (typecheck → unit → build → e2e) con Bun 1.4.4 y `bun.lock`.
-
-## Arquitectura en diez líneas
-
-1. `core/` — Rust (`std` + `libm` para matemática reproducible entre nativo y wasm): mapas, jugador, armas, FSMs de enemigos, modos, puntaje y replay.
-2. `scripts/build-wasm.mjs` — compila a `wasm32-unknown-unknown` y copia el binario a `public/`.
-3. `src/wasm/bridge.ts` — instancia el módulo y expone `tick` / snapshot.
-4. `src/wasm/protocol.ts` — contrato binario espejo de `core/src/protocol.rs`: un único buffer `f32` de 620 floats (más las tablas de mapa y el registro de inputs).
-5. Rust escribe el snapshot en su memoria lineal; TypeScript lo lee con un `Float32Array` **sin copiar**.
-6. `src/core/loop.ts` — acumulador de paso fijo: la simulación siempre avanza en pasos de 1/60 s, con clamping y conteo honesto de ticks descartados.
-7. `src/render/` — Three.js: arena, cobertura instanciada, enemigos, viewmodel y pool de efectos.
-8. `src/core/quality.ts` — controlador adaptativo con histéresis sobre percentiles reales de frame time.
-9. `src/ui/` — HUD y Engineering Mode (métricas reales: FPS, p50/p95, draw calls, ticks, calidad, DPR).
-10. `src/ui/hud.ts` + DOM — accesibilidad y persistencia en `src/core/settings.ts` / `src/core/scores.ts`.
-
-Detalle completo en [`docs/architecture.md`](docs/architecture.md).
-
-## Controles
-
-| Acción | Escritorio | Táctil |
+| Escenario | Equipo y método | Resultado documentado |
 | --- | --- | --- |
-| Moverse | `W A S D` / flechas | stick virtual (izquierda) |
-| Apuntar | mouse (pointer lock) | arrastrar en la pantalla |
-| Disparar | clic izquierdo | botón de fuego |
-| Apuntado fino (ADS) | — | botón ⊕ |
-| Saltar | `Espacio` | botón ⤒ |
-| Correr | `Shift` | — |
-| Terminal | mantener `E` | mantener botón E |
-| Recargar | `R` | botón ⟳ |
-| Cambiar arma | `1` / `2` / `3` | botón ⇄ |
-| Pausa | `Esc` | botón ❙❙ |
-| Engineering Mode | `F3` | botón en pausa/ajustes |
+| Escritorio, después del grade | Apple M3, macOS, Chromium con ventana, GPU del equipo (ANGLE/Metal), pantalla a 60 Hz; 1600×900 CSS, DPR 2, 20 s de práctica con semilla fija tras 3 s de calentamiento | Bajo y medio: **60,0 fps**, rAF p95 **17,7 ms**. Alto: **47,7 fps**, rAF p95 **33,8 ms**; no sostuvo los 60 fps. |
+| **Móvil emulado** con MSAA conservado, antes del grade | Apple M3, macOS, Chromium con ventana y la misma GPU del equipo; `bench:frames --mobile`, táctil, DPR 3, CPU ralentizada 4× durante los 20 s de muestra | En medio, rAF p95 **17,6 ms** tanto en vertical (390×844 CSS) como en horizontal (844×390 CSS). El experimento sin MSAA no mejoró ese percentil y se descartó. |
 
-La sensibilidad de mouse y táctil, invertir Y, escala del HUD, lateralidad,
-autorecarga, asistencia de apuntado táctil y movimiento reducido se ajustan en
-la pantalla de calibración o en Ajustes, y persisten en `localStorage`.
+[Informe de performance y comandos de reproducción](docs/PERFORMANCE_REPORT.md). El intervalo de `requestAnimationFrame` no mide tiempo de GPU. El perfil móvil no mide hardware de teléfono.
 
-## Presupuestos de performance
+## Cómo ejecutarlo
 
-Objetivos y números medidos en [`docs/performance-budget.md`](docs/performance-budget.md)
-y [`docs/benchmark-results.md`](docs/benchmark-results.md) (entorno declarado). Resumen:
-el tick de simulación cuesta ~2 µs de media en wasm; el render apunta a ≤ 30 draw
-calls en calidad media (bloom solo en media y alta); el payload total es ~204 KiB gzip.
+Con Bun **1.4.4** y Rust instalado mediante `rustup`:
 
-## Deploy (Vercel)
+```sh
+rustup target add wasm32-unknown-unknown
+bun install --frozen-lockfile
+bun run build:wasm
+bun run dev
+```
 
-Frontend estático (Vite) más dos funciones Rust (`api/runs.rs`, `api/leaderboard.rs`)
-con Upstash Redis como almacenamiento. Pasos, variables de entorno y riesgos sin
-verificar en [`docs/deploy.md`](docs/deploy.md). Hasta tener un deploy real, el
-tablero en línea no está verificado de punta a punta contra Vercel/Upstash.
+Abre la URL de Vite y elige **Jugar**, o **Cómo jugar → práctica**. En escritorio: `WASD`, ratón, clic para disparar, `E` para interactuar y `Esc` para pausar. La partida local no necesita el servicio de clasificación. Para generar `dist/`, usa `bun run build`.
 
-## Estado (honesto)
+```sh
+bunx playwright install chromium
+bun run typecheck
+bun run test:rust                    # simulación y replays
+bun run test:unit                    # incluye el cruce nativo/WASM
+cargo test --workspace --locked      # API y servidor de clasificación
+bunx playwright test tests/e2e/premium.spec.ts --project=chromium
+bun run test:e2e                     # suite de navegador
+```
 
-Implementado: tres sectores, cuatro modos, tres armas, tres enemigos, progresión
-local, cliente y servidor de clasificación con verificación por replay, pasada de
-arte procedural (sin assets), Engineering Mode con métricas reales y tests en cuatro
-capas (cargo, vitest, playwright, crate de la API).
+## Más capturas
 
-**Limitaciones conocidas:**
+![Menú con navegación, informe del sector y estado de la red sobre la arena](docs/captures/landing-menu.webp)
 
-- Pointer lock: la ruta de error está probada; la ruta feliz (capturar, Esc, reanudar)
-  no se pudo automatizar (Chrome rechaza `requestPointerLock` bajo automatización) y
-  requiere comprobación manual.
-- No hay medición de fps en GPUs reales ni en móviles reales.
-- El servidor de clasificación nunca corrió contra el runtime real de Vercel ni contra
-  Upstash; solo contra implementaciones falsas en tests.
-- Los desbloqueos de armas son progreso del cliente; el servidor no los juzga.
-- Audio: sintetizado con Web Audio; el SG-08 reutiliza el sonido del sidearm.
+*Menú inicial: el informe de Control y el estado de la red se superponen a la arena renderizada.*
 
-## Especificación
+![Pantalla de resultados del simulador con el registro de partida y sin entrada al tablero](docs/captures/results-screen.webp)
 
-El brief humano y la especificación original del proyecto viven en
-[`SPEC.md`](SPEC.md). Las decisiones de arquitectura están registradas como
-ADRs: [`docs/adr/0001-rust-wasm-core.md`](docs/adr/0001-rust-wasm-core.md)
-(núcleo en Rust/WASM), [`docs/adr/0002-visual-direction.md`](docs/adr/0002-visual-direction.md)
-(dirección visual según los mockups), [`0003`](docs/adr/0003-replay-verified-leaderboard.md)
-(clasificación verificada por replay), [`0004`](docs/adr/0004-bloom-postprocessing.md) (bloom)
-y [`0005`](docs/adr/0005-typography-and-switch.md) (tipografía y switch).
+*Resultados: el test activa un final controlado del simulador para mostrar el registro; no es una victoria jugada ni un puntaje publicado.*
 
-## Licencia
+![HUD en retrato con minimapa, botones táctiles y aviso para girar el teléfono](docs/captures/mobile-portrait-gameplay.webp)
 
-MIT — ver [`LICENSE`](LICENSE). Sin assets de terceros: proveniencia
-[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+*Retrato a 390×844 en Chromium con entrada táctil emulada: muestra la distribución del HUD y el aviso de giro, no el rendimiento de un teléfono.*
+
+Las cuatro imágenes salen de `PREM_CAPTURE=1 bunx playwright test tests/e2e/premium.spec.ts --project=chromium` sobre el build de producción; solo se redimensionaron y convirtieron a WebP.
+
+## Qué falta
+
+- Medir en Android e iOS físicos y en una GPU integrada; medir el tiempo de GPU por pase. Los 60 fps de escritorio no son una garantía para todos los presets ni equipos.
+- Verificar el despliegue de la clasificación de punta a punta en [Vercel/Upstash](docs/deploy.md). El flujo local no depende de ese despliegue.
+
+[Licencia MIT](LICENSE) · [Créditos de fuentes y recursos](THIRD_PARTY_NOTICES.md)
