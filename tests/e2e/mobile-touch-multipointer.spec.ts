@@ -93,3 +93,49 @@ test('two simultaneous touch pointers drive move + fire; lifting either pointer 
   const after = await pos();
   expect(Math.hypot(after.px - settled.px, after.pz - settled.pz)).toBeLessThan(0.02);
 });
+
+for (const action of ['jump', 'pause'] as const) {
+  test(`${action} activates on release while the stick is held`, async ({ page }) => {
+    await startOverflow(page);
+    const button = page.locator(`[data-touch="${action}"]`);
+    const centre = async (selector: string, id: number) => {
+      const box = await visibleBox(page, selector);
+      if (!box) throw new Error(`${selector} is not visible`);
+      return { x: box.x + box.w / 2, y: box.y + box.h / 2, id };
+    };
+    const stick = await centre('#touch-stick', 11);
+    const tap = await centre(`[data-touch="${action}"]`, 22);
+    const touch = await page.context().newCDPSession(page);
+    const height = () => page.evaluate(() => (window.__BREACH__ as unknown as { engine: Engine }).engine.state.py);
+    const app = page.locator('#app');
+    const floor = await height();
+    try {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [stick] });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [stick, tap] });
+      await expect(app, 'touch down must not pause').toHaveAttribute('data-screen', 'playing');
+      expect(await height(), 'touch down must not jump').toBe(floor);
+      // CDP ends only the explicitly named contact, leaving the stick held.
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [tap] });
+      if (action === 'jump') {
+        await expect.poll(height, { message: 'jump while the stick is held must lift the player' }).toBeGreaterThan(floor + 0.3);
+      } else {
+        await expect(app, 'pause while the stick is held').toHaveAttribute('data-screen', 'pause');
+      }
+      await expect(button).not.toBeFocused();
+    } finally {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await touch.detach();
+    }
+    if (action === 'pause') {
+      const resume = page.locator('#screen-pause [data-action="resume"]');
+      for (const key of ['Space', 'Enter']) {
+        await resume.tap();
+        await screenIs(page, 'playing');
+        await button.focus();
+        await expect(button).toBeFocused();
+        await page.keyboard.press(key);
+        await screenIs(page, 'pause');
+      }
+    }
+  });
+}

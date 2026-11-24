@@ -4,7 +4,7 @@
  * The simulation only ever sees a neutral `Float32Array` for one tick, so it
  * cannot depend on the DOM. Continuous touch input owns its own `pointerId`
  * with pointer capture, so move, aim and fire can coexist. One-shot buttons
- * use native click activation instead.
+ * activate on a matching pointer release, or a non-pointer button click.
  */
 import { I, INPUT_LEN } from '../wasm/protocol';
 import type { Settings } from '../core/settings';
@@ -43,6 +43,7 @@ export function nextWeapon(current: number, unlocked: readonly number[]): number
 
 type PointerKind = 'stick' | 'look';
 type ClosestTarget = EventTarget & { closest?: (selector: string) => Element | null };
+const TAP_BUTTONS = 'button[data-touch="jump"], button[data-touch="reload"], button[data-touch="switch"], button[data-touch="pause"]';
 
 interface TrackedPointer {
   kind: PointerKind;
@@ -69,6 +70,7 @@ export class InputManager {
   private stickX = 0;
   private stickY = 0;
   private pointers = new Map<number, TrackedPointer>();
+  private tapPointers = new Map<number, HTMLButtonElement>();
 
   private frameLookX = 0;
   private frameLookY = 0;
@@ -149,6 +151,7 @@ export class InputManager {
     this.stick?.removeEventListener('pointerup', this.onStickUp);
     this.stick?.removeEventListener('pointercancel', this.onStickUp);
     this.stick?.removeEventListener('lostpointercapture', this.onStickUp);
+    this.tapPointers.clear();
   }
 
   // --------------------------------------------------------------- frame api
@@ -210,6 +213,7 @@ export class InputManager {
   reset(): void {
     this.kb.clear();
     this.pointers.clear();
+    this.tapPointers.clear();
     this.lookX = 0;
     this.lookY = 0;
     this.fireHeld = false;
@@ -273,6 +277,9 @@ export class InputManager {
     if (shouldPreventDefault(code, { playing: this.hooks.isPlaying(), formTarget })) {
       event.preventDefault();
     }
+    // Space on a focused one-shot button belongs to its native click, not the
+    // arena's Space-to-jump shortcut as well.
+    if (code === 'Space' && formTarget && target?.closest?.(TAP_BUTTONS)) return;
     this.kb.keyDown(code, event.repeat, this.hooks.isPlaying());
   };
 
@@ -381,6 +388,18 @@ export class InputManager {
   private onWindowPointerUp = (event: PointerEvent): void => {
     if (event.pointerType === 'mouse' && event.button === 0) this.fireHeld = false;
     if (event.pointerType === 'mouse' && event.button === 2) this.adsHeld = false;
+    const button = this.tapPointers.get(event.pointerId);
+    if (button) {
+      this.tapPointers.delete(event.pointerId);
+      // Implicit touch capture can retarget pointerup after a drag. Check the
+      // physical release point rather than the event target.
+      if (event.type === 'pointerup' && this.hooks.isPlaying() && !button.disabled &&
+          button.contains(document.elementFromPoint(event.clientX, event.clientY))) {
+        if (event.pointerType === 'touch' && document.activeElement === button) button.blur();
+        this.activateTapButton(button);
+      }
+      return;
+    }
     const tracked = this.pointers.get(event.pointerId);
     if (!tracked) return;
     if (tracked.kind === 'stick') {
@@ -410,8 +429,14 @@ export class InputManager {
     }
 
     const kind = control.dataset.touch;
-    // Only holds claim the pointer. Leave one-shot buttons to native activation.
-    if (kind !== 'fire' && kind !== 'interact' && kind !== 'ads') return;
+    if (kind !== 'fire' && kind !== 'interact' && kind !== 'ads') {
+      const button = target.closest(TAP_BUTTONS) as HTMLButtonElement | null;
+      if (!button || button.disabled || event.button !== 0 || !this.hooks.isPlaying()) return;
+      // Don't leave touch activation focused for the next hardware keypress.
+      if (event.pointerType === 'touch') event.preventDefault();
+      this.tapPointers.set(event.pointerId, button);
+      return;
+    }
     event.preventDefault();
     this.markTouch(event);
     const release = (): void => {
@@ -437,10 +462,17 @@ export class InputManager {
   };
 
   private onTouchLayerClick = (event: MouseEvent): void => {
+    // A physical pointer has already been handled on pointerup. Keep native
+    // Space/Enter and assistive activation, which have no pointer or click count.
+    if (event.detail !== 0 || (event as PointerEvent).pointerType || !this.hooks.isPlaying()) return;
     const target = event.target as ClosestTarget | null;
-    if (!this.hooks.isPlaying() || typeof target?.closest !== 'function') return;
-    const control = target.closest('button[data-touch]') as HTMLButtonElement | null;
-    switch (control?.dataset.touch) {
+    if (typeof target?.closest !== 'function') return;
+    const button = target.closest(TAP_BUTTONS) as HTMLButtonElement | null;
+    if (button && !button.disabled) this.activateTapButton(button);
+  };
+
+  private activateTapButton(button: HTMLButtonElement): void {
+    switch (button.dataset.touch) {
       case 'jump':
         this.jumpPressed = true;
         break;
@@ -456,7 +488,7 @@ export class InputManager {
       default:
         break;
     }
-  };
+  }
 
   /** Called on every window pointermove while a look pointer is active. */
   private onWindowPointerMove = (event: PointerEvent): void => {
