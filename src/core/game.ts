@@ -467,13 +467,14 @@ export class GameApp {
     this.syncMap();
     this.renderer.setQuality(this.quality.preset, this.dprCap());
     if (!this.renderer.arenaProgramsReady) {
-      // New sector, quality or streamed material variant. Reuse the boot cover,
-      // but keep the flow's source screen until the arena can actually enter.
+      // New sector, quality or streamed material variant. The cover is its own
+      // state: data-screen stays the flow screen. Reusing boot made a match
+      // load look like a different flow to CSS, tests and embedders.
       this.preparingMatch = true;
       const view = new BootView();
       view.setProgress(92);
       view.setMeta(t('boot.metaInit'));
-      this.app.dataset.screen = 'boot';
+      this.app.dataset.loading = 'match';
       let warmed = false;
       try {
         // Give the cover a paint before starting a potentially synchronous GL batch.
@@ -481,6 +482,7 @@ export class GameApp {
         if (!this.abort.signal.aborted) warmed = await this.renderer.warmArena();
       } finally {
         this.preparingMatch = false;
+        delete this.app.dataset.loading;
         if (!warmed && !this.abort.signal.aborted) this.apply();
       }
       if (!warmed || this.abort.signal.aborted) return;
@@ -871,7 +873,10 @@ export class GameApp {
       if (state.phase === PHASE.win) this.finish(true);
       if (state.phase === PHASE.lose) this.finish(false);
     } else {
-      this.renderer.renderOrbit(rawDt);
+      // The match cover used to borrow data-screen=boot, which made renderOrbit
+      // return early. Keep that: don't draw under the cover, so the first arena
+      // frame still finds shaders already linked.
+      if (!this.preparingMatch) this.renderer.renderOrbit(rawDt);
       this.eng?.update(now, this.engine?.state ?? null, this.engineeringSources());
     }
   };

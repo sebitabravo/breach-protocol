@@ -96,11 +96,42 @@ test('two simultaneous touch pointers drive move + fire; lifting either pointer 
   expect(await shots()).toBeGreaterThanOrEqual(beforeMove); // sin respawn de fuego
 
   // Levantar el dedo del stick: ninguna deriva trabada.
+  // Friction (core/src/player.rs, FRICTION = 11) coasts from run speed 6.9 m/s
+  // to a hard zero once speed <= 0.01. That coast is ~0.27 s of sim time
+  // (ln(6.9)/11 + 0.99/11). A fixed 450 ms window can still contain the tail
+  // (observed 0.035 m). Stuck input never reaches that zero.
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  const settled = await pos();
-  await page.waitForTimeout(450);
+  const windowMs = 100;
+  // Surplus sim time is dropped when a frame cannot keep up, so wall time can
+  // be several times the 0.27 s coast. 1.5 s is that slack. A stuck stick never
+  // produces a quiet window, so the longer budget does not hide drift.
+  const settleBudgetMs = 1_500;
+  // After the snap, position is not integrated. 1 mm is above float noise of a
+  // stationary body and below a 1% residual stick (0.047 m/s → 4.7 mm in
+  // 100 ms). It is not a widened 0.02.
+  const stillMetres = 0.001;
+  const releasedAt = Date.now();
+  let previous = await pos();
+  let quiet = false;
+  while (Date.now() - releasedAt < settleBudgetMs) {
+    await page.waitForTimeout(windowMs);
+    const now = await pos();
+    const moved = Math.hypot(now.px - previous.px, now.pz - previous.pz);
+    previous = now;
+    if (moved < stillMetres) {
+      quiet = true;
+      break;
+    }
+  }
+  const elapsed = Date.now() - releasedAt;
+  expect(quiet, `movement must coast to a stop within ${settleBudgetMs} ms; observed ${elapsed} ms`).toBe(true);
+  const settled = previous;
+  await page.waitForTimeout(windowMs);
   const after = await pos();
-  expect(Math.hypot(after.px - settled.px, after.pz - settled.pz)).toBeLessThan(0.02);
+  expect(
+    Math.hypot(after.px - settled.px, after.pz - settled.pz),
+    'a further window must not move: friction zeros velocity at 0.01 m/s',
+  ).toBeLessThan(stillMetres);
 });
 
 for (const action of ['jump', 'pause'] as const) {

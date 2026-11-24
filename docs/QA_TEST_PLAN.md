@@ -65,33 +65,33 @@ Playwright tampoco puede inyectar dos toques a la vez ni `touchCancel` (ver la s
 
 Proyecto aditivo. Perfil `devices['iPhone 13']` con `browserName: 'webkit'`. Es el runner
 `webkit-2215` (WebKit 26) en macOS, no Safari de iOS y no Safari de escritorio. `mobile-portrait`
-sigue emulando el iPhone 13 sobre Chromium. Los comandos fueron
-`bunx playwright test tests/e2e/<spec> --project=safari-mobile`, un navegador a la vez.
+sigue emulando el iPhone 13 sobre Chromium. La prueba de este perfil es el proyecto entero, sin
+`--grep`: `bunx playwright test --project=safari-mobile`. Una corrida filtrada por spec no sustituye
+esa prueba.
 
-| Spec | Resultado |
+Corrida integrada observada: 29 pasan, 4 se omiten.
+
+| Spec | Resultado en esa corrida |
 | --- | --- |
 | `mobile-layout` | 8 pasan, incluido el aviso de rotación (antes solo corría en `mobile-portrait`) |
 | `mobile-tutorial` | 1 pasa |
-| `mobile-touch-multipointer` | 3 se omiten. Ver el límite de abajo |
+| `mobile-touch-multipointer` | 3 se omiten, con `-` en el listado. Ver el límite de abajo |
 | `smoke` | 1 pasa |
-| `boot` | 2 pasan |
+| `boot` | 2 pasan, incluido el cold shell |
 | `a11y` | 5 pasan |
-| `premium` | 12 pasan, 1 se omite. La primera corrida dejó 4 rojos en «mission screens and HUD fit»; tras corregir la medición, esos 4 pasan. No se repitió el spec entero |
-
-`bunx playwright test tests/e2e/premium.spec.ts --project=chromium` después del cambio de config: 13 pasan.
-El caso de pausa con CDP sigue entero en Chromium.
+| `premium` | 12 pasan, 1 se omite. Los cuatro «mission screens and HUD fit» pasan en la misma corrida |
 
 ### Qué se corrigió
 
-- **Supuesto de test, solo Chromium** (`tests/e2e/boot.spec.ts:55`). WebKit 26 no emite `first-paint`; emite `first-contentful-paint`. En WebKit la prueba exige exactamente una entrada `first-contentful-paint`. En Chromium sigue exigiendo exactamente una `first-paint`.
-- **Supuesto de test, solo Chromium** (`tests/e2e/premium.spec.ts`, `checkBuffClearance`). Con `zoom: 0.8`, WebKit devuelve los descendientes de `#hud` en píxeles de layout previos al zoom (una sonda de 100px mide 100) y el stick, fuera del HUD, en píxeles de viewport. Compararlos daba un solape falso `0.8: joystick` en los cuatro viewports. La captura del mismo layout muestra el hueco de 12px. La prueba convierte solo ese caso; la aserción de no solape no se relajó. Chromium ya medía en viewport y sus 13 casos siguen en verde.
+- **Señal de paint, no un número inventado** (`tests/e2e/boot.spec.ts`). WebKit 26 headless no emite `first-paint`. Sí emite exactamente una `first-contentful-paint` cuando el shell ya está visible y el JS del juego sigue bloqueado. La prueba exige esa entrada en WebKit y sigue exigiendo exactamente una `first-paint` en Chromium. No se afloja el conteo.
+- **Artefacto de medición, no un defecto de layout** (`tests/e2e/premium.spec.ts`, `checkBuffClearance`). Con `zoom: 0.8`, WebKit devuelve los descendientes de `#hud` en píxeles de layout previos al zoom (una sonda de 100px mide 100; el propio `#hud` mide `viewport / zoom`) y el stick, fuera del HUD, en píxeles de viewport. Comparar esos espacios reporta un solape falso `0.8: joystick` en los cuatro viewports. Convertidos, el hueco coincide con Chromium (en 390×844, 45.6 px entre la fila de buffs y el stick; los 12 px del CSS son el borde inferior de `.vitals` contra el stick, y la fila de buffs queda por encima). La prueba convierte solo ese caso. La aserción de no solape y el hueco de 12 px no se relajaron. No es un defecto de CSS que aparezca solo en WebKit.
 
 ### Límite del runner, no del producto
 
-Playwright WebKit no tiene `browserContext.newCDPSession` (`CDP session is only available in Chromium`) y su protocolo solo expone `Input.dispatchTapEvent` (un punto, sin `touchCancel`). Despachar `PointerEvent` desde la página no crea un puntero activo, así que `setPointerCapture` falla y la prueba dejaría de demostrar el contrato de `src/input/input.ts`. No se tapa con eventos sintéticos.
+Playwright WebKit no tiene `browserContext.newCDPSession` (`CDP session is only available in Chromium`) y su protocolo solo expone `Input.dispatchTapEvent` (un punto, sin `touchCancel`). Despachar `PointerEvent` desde la página no crea un puntero activo, así que `setPointerCapture` falla y la prueba dejaría de demostrar el contrato de `src/input/input.ts`. No se tapa con eventos sintéticos. El comentario no omite el caso: hay un `test.skip` real, y el listado integrado lo muestra con `-`.
 
-- `tests/e2e/mobile-touch-multipointer.spec.ts:47` y `:117`: dos toques simultáneos, soltar uno, salto y pausa con el stick agarrado. Omitidos en WebKit (`:30`), con el motivo en el `test.skip`. Siguen corriendo en Chromium.
-- `tests/e2e/premium.spec.ts:270`: dedo abajo y `touchCancel` no activan la pausa; solo el `touchEnd`. Omitido en WebKit (`:257`). Un toque completo sí pausa en los cuatro casos de «mission screens», que pasan en WebKit. El caso CDP sigue entero en Chromium.
+- `tests/e2e/mobile-touch-multipointer.spec.ts`: dos toques simultáneos, soltar uno, salto y pausa con el stick agarrado. `test.skip(({ browserName }) => browserName !== 'chromium', …)` al inicio del archivo. Omitidos en WebKit. Siguen corriendo donde el navegador es Chromium (`mobile-landscape`, `mobile-portrait`). El proyecto `chromium` no incluye `mobile-*.spec.ts`.
+- `tests/e2e/premium.spec.ts`: dedo abajo y `touchCancel` no activan la pausa; solo el `touchEnd`. `test.skip(browserName !== 'chromium', …)` antes de `newCDPSession`. Omitido en WebKit. Un toque completo sí pausa en los cuatro casos de «mission screens», que pasan en WebKit. El caso CDP sigue entero en el proyecto `chromium`.
 
 ## Casos manuales pendientes
 
