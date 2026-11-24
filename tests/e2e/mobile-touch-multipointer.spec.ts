@@ -7,6 +7,13 @@
  * asigna un `pointerId` propio, que es exactamente el contrato que
  * `src/input/input.ts` exige (cada control es dueño de su puntero).
  *
+ * WebKit de Playwright no tiene ese canal: `newCDPSession` lanza
+ * "CDP session is only available in Chromium" y su protocolo solo expone
+ * `Input.dispatchTapEvent` (un punto, sin touchCancel). Despachar
+ * PointerEvents desde la página no crea un puntero activo, así que
+ * `setPointerCapture` falla y la prueba dejaría de demostrar el contrato.
+ * Es un límite del runner, no un fallo del producto (docs/QA_TEST_PLAN.md).
+ *
  * El escenario es el caso normal de un teléfono: mover (stick) y disparar
  * (botón de fuego) al mismo tiempo. Se cubre:
  * - touchStart con DOS puntos a la vez: fuego dispara mientras el stick está
@@ -19,6 +26,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Engine } from '../../src/wasm/bridge';
 import { seedStorage, screenIs, visibleBox } from './support';
+
+test.skip(({ browserName }) => browserName !== 'chromium', 'Playwright WebKit cannot inject two simultaneous touches or touchCancel; CDP Input.dispatchTouchEvent is Chromium-only and WebKit only exposes Input.dispatchTapEvent. See docs/QA_TEST_PLAN.md.');
 
 async function startOverflow(page: Page): Promise<void> {
   await seedStorage(page, { tutorialSeen: true });

@@ -51,17 +51,39 @@ async function checkBuffClearance(page: Page) {
     const winner = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
     const pauseHit = pause.contains(winner);
     const root = document.documentElement;
+    const hud = document.querySelector('#hud')!;
     const props = ['--hud-scale', '--safe-l', '--safe-r', '--safe-t', '--safe-b'];
     const original = props.map((key) => root.style.getPropertyValue(key));
-    const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    // Chromium's getBoundingClientRect is already in viewport pixels under CSS zoom.
+    // WebKit reports descendants of a zoomed element in pre-zoom layout pixels
+    // (a 100px probe stays 100px) while the stick, outside #hud, stays in viewport
+    // pixels. Comparing those spaces reports a false overlap at scale 0.8; the
+    // painted gap is still the 12px the rule requires. Convert only that case.
+    const viewportBox = (selector: string): DOMRect => {
+      const el = document.querySelector(selector)!;
+      const rect = el.getBoundingClientRect();
+      if (!hud.contains(el)) return rect;
+      const zoom = Number(getComputedStyle(hud).zoom) || 1;
+      if (zoom === 1) return rect;
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:absolute;left:0;top:0;width:100px;height:100px;pointer-events:none';
+      hud.appendChild(probe);
+      const reported = probe.getBoundingClientRect().width;
+      probe.remove();
+      if (Math.abs(reported - 100 * zoom) < 1) return rect;
+      if (Math.abs(reported - 100) >= 1) throw new Error(`unexpected zoomed box width ${reported} at zoom ${zoom}`);
+      const origin = hud.getBoundingClientRect();
+      const map = (value: number, start: number) => start + (value - start) * zoom;
+      return new DOMRect(map(rect.left, origin.left), map(rect.top, origin.top), rect.width * zoom, rect.height * zoom);
+    };
     const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
     try {
       const collisions = [[1, 0, 0, 0, 0], [0.8, 20, 0, 12, 34], [1.4, 0, 20, 12, 34]].flatMap(([scale, left, right, top, bottom]) => {
         [String(scale), `${left}px`, `${right}px`, `${top}px`, `${bottom}px`].forEach((value, i) => root.style.setProperty(props[i], value));
-        const row = rect('.vitals__buffs');
+        const row = viewportBox('.vitals__buffs');
         const issues = [];
-        if (overlaps(row, rect('.touch__stick'))) issues.push('joystick');
-        if (overlaps(row, rect('.vitals__row'))) issues.push('vitals label');
+        if (overlaps(row, viewportBox('.touch__stick'))) issues.push('joystick');
+        if (overlaps(row, viewportBox('.vitals__row'))) issues.push('vitals label');
         if (row.left < left || row.right > innerWidth - right || row.top < top || row.bottom > innerHeight - bottom) issues.push('safe area');
         return issues.map((issue) => `${scale}: ${issue}`);
       });
@@ -228,7 +250,11 @@ async function touchHowTo(page: Page, center?: Point | null) {
   await expect(page.locator('#app'), 'a real touch opens Cómo jugar').toHaveAttribute('data-screen', 'about');
 }
 
-test('a real touch activates pause on release and resumes once', async ({ page }) => {
+test('a real touch activates pause on release and resumes once', async ({ page, browserName }) => {
+  // Finger-down vs touchCancel needs CDP touchStart/touchCancel/touchEnd.
+  // Playwright WebKit only exposes Input.dispatchTapEvent, so that distinction
+  // cannot be injected here. The assertion stays exact on Chromium.
+  test.skip(browserName !== 'chromium', 'Playwright WebKit cannot inject touchStart, touchCancel and touchEnd separately. See docs/QA_TEST_PLAN.md.');
   await page.setViewportSize({ width: 390, height: 844 });
   await seedStorage(page, { tutorialSeen: true });
   await page.goto('/');

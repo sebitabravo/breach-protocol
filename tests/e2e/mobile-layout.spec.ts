@@ -110,7 +110,8 @@ test.describe('touch layout', () => {
 });
 
 test('portrait phones get a non-blocking rotate hint', async ({ page }, info) => {
-  test.skip(info.project.name !== 'mobile-portrait', 'portrait only');
+  // mobile-portrait (Chromium) y safari-mobile (WebKit) son iPhone 13 vertical.
+  test.skip(info.project.name !== 'mobile-portrait' && info.project.name !== 'safari-mobile', 'portrait only');
   await startPlaying(page);
   const hint = page.locator('#rotate-hint');
   await expect(hint).toBeVisible();

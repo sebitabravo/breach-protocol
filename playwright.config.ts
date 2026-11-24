@@ -49,6 +49,20 @@ export default defineConfig({
         screenshot: 'only-on-failure',
       },
     },
+    {
+      name: 'safari-mobile',
+      // Mismo conjunto móvil que landscape/portrait, más los specs de núcleo que este perfil
+      // tiene que poder ejecutar: el testMatch del proyecto se intersecta con el archivo del CLI.
+      testMatch: /(?:mobile-.*|smoke|boot|a11y|premium)\.spec\.ts/,
+      use: {
+        // iPhone 13 sobre el runner WebKit instalado (webkit-2215). Es WebKit de Playwright
+        // en macOS, no Safari de iOS. Los proyectos Chromium no cambian.
+        ...devices['iPhone 13'],
+        browserName: 'webkit',
+        baseURL: `http://localhost:${port}`,
+        screenshot: 'only-on-failure',
+      },
+    },
   ],
   webServer: {
     // Regenera dist/ antes de servirlo, incluso si ya existe.
