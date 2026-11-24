@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { PerspectiveCamera } from 'three';
 import type { Renderer } from '../../src/render/renderer';
 import type { Engine, WorldEvent } from '../../src/wasm/bridge';
 import { EVT, I, INPUT_LEN } from '../../src/wasm/protocol';
@@ -8,7 +9,10 @@ import { ES } from '../../src/i18n/catalog';
 const capture = process.env.PREM_CAPTURE === '1';
 const nitCapture = process.env.NIT_CAPTURE === '1';
 const shot = async (page: Page, name: string) => {
-  if (capture) await page.screenshot({ path: `/tmp/prem-${name}.png` });
+  if (capture) await page.screenshot({
+    path: `/tmp/prem-${name}.png`,
+    animations: name === 'results' ? 'disabled' : 'allow',
+  });
   if (nitCapture && ['spawn', 'mobile', '320'].includes(name)) {
     await page.screenshot({ path: `/tmp/nit-${name}.png` });
   }
@@ -41,7 +45,6 @@ async function scoreBackground(page: Page) {
 }
 
 async function checkBuffClearance(page: Page) {
-  await expect(page.locator('#buff-assist')).toBeVisible();
   const { collisions, pauseHit } = await page.evaluate(() => {
     const pause = document.querySelector('#touch-layer [data-touch="pause"]')!;
     const box = pause.getBoundingClientRect();
@@ -88,11 +91,17 @@ async function setup(page: Page) {
   return errors;
 }
 
-async function withinViewport(page: Page, screen: string, selectors: string) {
-  expect(await page.evaluate(({ screen, selectors }) => {
+type Point = { x: number; y: number };
+
+async function withinViewport(page: Page, screen: string, selectors: string, requiredVisible?: string) {
+  const measure = () => page.evaluate(({ screen, selectors, requiredVisible }) => {
     const root = document.querySelector<HTMLElement>(screen)!;
     const width = innerWidth;
-    return [...root.querySelectorAll<HTMLElement>(selectors)].filter((el) => el.checkVisibility()).flatMap((el) => {
+    const required = requiredVisible ? root.querySelector<HTMLElement>(requiredVisible) : null;
+    const bounds = required?.getBoundingClientRect();
+    const center = required?.checkVisibility({ visibilityProperty: true }) && bounds?.width && bounds.height
+      ? { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 } : null;
+    const overflow = [...root.querySelectorAll<HTMLElement>(selectors)].filter((el) => el.checkVisibility()).flatMap((el) => {
       const rect = el.getBoundingClientRect();
       // Vertically scrollable screens may overflow; their controls must remain reachable via the scroller.
       const scroller = root !== document.querySelector('#app') && ['scroll', 'auto'].includes(getComputedStyle(root).overflowY);
@@ -100,7 +109,17 @@ async function withinViewport(page: Page, screen: string, selectors: string) {
       return rect.left < -1 || rect.right > width + 1 || rect.bottom > bottom + 1 || (!scroller && rect.top < -1)
         || (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'visible') ? [el.id || el.className] : [];
     });
-  }, { screen, selectors })).toEqual([]);
+    return { center, overflow };
+  }, { screen, selectors, requiredVisible });
+  let snapshot = await measure();
+  if (requiredVisible && !snapshot.center) {
+    await expect.poll(async () => {
+      snapshot = await measure();
+      return snapshot.center !== null;
+    }, { message: `${requiredVisible} is visible` }).toBe(true);
+  }
+  expect(snapshot.overflow).toEqual([]);
+  return snapshot.center;
 }
 
 test('Sector 01 uses real collider hits and bounded renderer counters', async ({ page }) => {
@@ -196,12 +215,16 @@ test('Sector 01 uses real collider hits and bounded renderer counters', async ({
   expect(errors).toEqual([]);
 });
 
-async function touchHowTo(page: Page) {
-  const control = page.locator('#screen-menu [data-goto="about"]');
-  const box = await control.boundingBox();
-  if (!box) throw new Error('Cómo jugar is not visible');
+const HOW_TO = '[data-goto="about"]';
+
+async function touchHowTo(page: Page, center?: Point | null) {
+  if (!center) {
+    const box = await page.locator(`#screen-menu ${HOW_TO}`).boundingBox();
+    if (!box) throw new Error('Cómo jugar is not visible');
+    center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }
   // Playwright's Chromium touchscreen sends CDP touchStart then touchEnd.
-  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await page.touchscreen.tap(center.x, center.y);
   await expect(page.locator('#app'), 'a real touch opens Cómo jugar').toHaveAttribute('data-screen', 'about');
 }
 
@@ -289,6 +312,20 @@ async function measurePalette(page: Page, probes: PaletteProbe[], scanLanding = 
     }
     return { base: rgba(getComputedStyle(menu).backgroundColor), outside: [...outside], mismatches };
   }, { tokens: PALETTE_TOKENS, probes, scanLanding });
+}
+
+// Drive the screenshot probes at the real orbit cadence without an rAF racing the capture.
+const MENU_ORBIT_STEP = 1 / 8;
+
+async function stepMenuOrbit(page: Page) {
+  return page.evaluate((dt) => {
+    const { renderer, rafId } = window.__BREACH__ as unknown as { renderer: Renderer; rafId: number };
+    cancelAnimationFrame(rafId);
+    const { position } = Reflect.get(renderer, 'camera') as PerspectiveCamera;
+    const before = position.clone();
+    renderer.renderOrbit(dt);
+    return !position.equals(before);
+  }, MENU_ORBIT_STEP);
 }
 
 async function sampleMenuBackdrop(page: Page, coverCanvas = false) {
@@ -384,7 +421,7 @@ test.describe('landing shell', () => {
 
   test('every secondary navigation label meets WCAG contrast over the arena', async ({ page }) => {
     await setup(page);
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await stepMenuOrbit(page);
     for (const whiteBackdrop of [false, true]) {
       const source = whiteBackdrop ? 'white backdrop stress test' : 'live arena';
       const ratios = await measureNavContrast(page, whiteBackdrop);
@@ -396,15 +433,17 @@ test.describe('landing shell', () => {
     }
   });
 
-  test('the composited arena survives successive menu frames outside the cards', async ({ page }) => {
+  test('the composited arena survives an explicit menu orbit step outside the cards', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await setup(page);
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await stepMenuOrbit(page);
     const live = await sampleMenuBackdrop(page);
-    const covered = await sampleMenuBackdrop(page, true);
+    expect.soft(await stepMenuOrbit(page), 'the second renderOrbit call advances the camera').toBe(true);
     const later = await sampleMenuBackdrop(page);
+    const covered = await sampleMenuBackdrop(page, true);
     expect.soft(hasArenaBackdrop(live), `initial steady-state backdrop: ${JSON.stringify(live)}`).toBe(true);
+    expect.soft(hasArenaBackdrop(later), `backdrop after the orbit step: ${JSON.stringify(later)}`).toBe(true);
     expect.soft(hasArenaBackdrop(covered), `covered canvas must fail the same check: ${JSON.stringify(covered)}`).toBe(false);
-    expect.soft(hasArenaBackdrop(later), `later steady-state backdrop: ${JSON.stringify(later)}`).toBe(true);
     await screenIs(page, 'menu');
   });
 
@@ -563,9 +602,8 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]
     await page.setViewportSize({ width, height });
     const errors = await setup(page);
     if (width === 1280) await shot(page, 'menu');
-    await withinViewport(page, '#screen-menu', 'button, .menu__wordmark');
-    await withinViewport(page, '#screen-menu', '.menu__art, .menu__status, .menufoot');
-    if (width === 1280) await touchHowTo(page);
+    const howTo = await withinViewport(page, '#screen-menu', 'button, .menu__wordmark, .menu__art, .menu__status, .menufoot', width === 1280 ? HOW_TO : undefined);
+    if (width === 1280) await touchHowTo(page, howTo);
     else {
       await page.locator('#screen-menu [data-goto="about"]').tap();
       await screenIs(page, 'about');
@@ -573,7 +611,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]
     await withinViewport(page, '#screen-about', 'h2, button, .panel');
     await page.locator('#screen-about [data-action="practice"]').tap();
     await screenIs(page, 'playing');
-    await withinViewport(page, '#app', '#hud-hp, #hud-ammo, #hud-time, #hud-score, .hud__minimap, #touch-layer button');
+    await withinViewport(page, '#app', '#hud-hp, #hud-ammo, #hud-time, #hud-score, .hud__minimap, #touch-layer button', '#buff-assist');
     if (width === 390) await shot(page, 'mobile');
     if (width === 320) await shot(page, '320');
     await checkBuffClearance(page);
@@ -581,8 +619,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]
     await screenIs(page, 'pause');
     for (const pane of ['game', 'controls', 'graphics', 'audio', 'access']) {
       await page.locator(`[data-tab="${pane}"]`).tap();
-      await expect(page.locator(`[data-pane="${pane}"] h3`)).toBeVisible();
-      await withinViewport(page, '#screen-pause', '.tab, h3, .pane button, .field');
+      await withinViewport(page, '#screen-pause', '.tab, h3, .pane button, .field', `[data-pane="${pane}"] h3`);
     }
     await page.locator('[data-tab="game"]').tap();
     await page.locator('#screen-pause [data-action="resume"]').tap();
@@ -591,10 +628,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]
     await screenIs(page, 'result');
     await expect(page.getByRole('heading', { name: 'Registro de partida' })).toBeVisible();
     await withinViewport(page, '#screen-result', 'h2, h3, dd, button');
-    if (width === 1280 && capture) {
-      await page.waitForTimeout(250);
-      await shot(page, 'results');
-    }
+    if (width === 1280) await shot(page, 'results');
     if (capture || nitCapture) console.log(`${width}×${height} console/page errors: ${errors.length}`);
     expect(errors).toEqual([]);
   });
