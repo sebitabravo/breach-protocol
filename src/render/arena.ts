@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { wallHeight, type ArenaBox, type Material } from '../world/layout';
 import { SOLID_KIND, type MapData } from '../world/map';
 import { E, ENEMY_BASE, ENEMY_KIND, ENEMY_STATE, ENEMY_STRIDE, MAX_ENEMIES } from '../wasm/protocol';
-import { cargo, controlCore, controlRunway, fixture, floorPaint, services, STENCIL_UV, tint, wallDecal, type Tint } from './architecture';
+import { cargo, controlCore, controlFloor, fixture, floorPaint, services, STENCIL_UV, tint, wallDecal, type Tint } from './architecture';
 import { catwalkRail, industrialStaging, serverPanels, towerRings, type DressBox } from './dressing';
 import { CONTACT_FALLOFF, CONTACT_MODE, CONTACT_UV, contactShadow } from './feedback-fx';
 import { FACE, floorCardCorners, MeshBuilder } from './geometry';
@@ -10,7 +10,7 @@ import type { QualityName } from './presets';
 import { mulberry32 } from './random';
 import { BAY_X, serviceBay, serviceNotes } from './service-bay';
 import { ArenaSurfaces, groupSurfaces, interiorDepth, SURFACE, TILE } from './surfaces';
-import { domCanvas, paintDecalAtlas, toCanvasTexture, type SurfaceFactory } from './textures';
+import { CONTROL_DECAL_SCALE, domCanvas, paintDecalAtlas, toCanvasTexture, type SurfaceFactory } from './textures';
 import { TerminalConsoles } from './terminals';
 import { MATERIAL_COLORS, type ThemeLook } from './themes';
 import { perimeterFaces } from './walls';
@@ -98,7 +98,7 @@ export class ArenaBuild {
     }
     if (map.id === 0) {
       controlCore(map, lit, decals, emit, mist, stencil);
-      controlRunway(lit, decals);
+      controlFloor(decals, mist, BAY_X);
       industrialStaging(map, lit, mist);
       serviceBay(lit, emit, decals, mist);
       serviceNotes(lit, emit, mist);
@@ -130,9 +130,13 @@ export class ArenaBuild {
     }
     this.cards.geometry.setDrawRange(0, this.staticCardVertices / 4 * 6);
     this.cards.frustumCulled = false;
-    const decalCanvas = paintDecalAtlas(factory, `SECTOR 0${map.id + 1}`);
+    const control = map.id === 0;
+    const decalCanvas = paintDecalAtlas(factory, `SECTOR 0${map.id + 1}`, control);
     const decalMap = decalCanvas ? toCanvasTexture(decalCanvas, { wrap: false }) : null;
-    if (decalMap) this.disposables.push(decalMap);
+    if (decalMap) {
+      if (control) decalMap.repeat.x = CONTROL_DECAL_SCALE;
+      this.disposables.push(decalMap);
+    }
     const ink = new THREE.MeshStandardMaterial({
       vertexColors: true, map: decalMap, roughness: 0.94, alphaTest: 0.45, envMapIntensity: 0.49,
     });

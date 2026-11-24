@@ -74,7 +74,7 @@ describe('ArenaBuild batching', () => {
           depths.push(Number(position.getZ(i).toFixed(3)));
         }
       }
-      expect(depths.sort((a, b) => a - b)).toEqual([2.097, 16.988]);
+      expect(depths.sort((a, b) => a - b)).toEqual([2.052, 16.988]);
     } finally {
       arena.dispose();
     }

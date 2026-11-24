@@ -3,9 +3,11 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { ArenaBox } from '../world/layout';
 import { SOLID_KIND, type MapData } from '../world/map';
 import { FACE, MeshBuilder } from './geometry';
-import { FINISH_SURFACE } from './finishes';
+import { FINISH, FINISH_SURFACE } from './finishes';
 import { contactShadow } from './feedback-fx';
 import { SURFACE, TILE } from './surfaces';
+import { controlDecalUV } from './textures';
+import { PALETTE } from './themes';
 import type { WallFace } from './walls';
 
 export type Tint = readonly [number, number, number];
@@ -155,31 +157,63 @@ export function services(lit: MeshBuilder, emit: MeshBuilder, mist: MeshBuilder,
   }
 }
 
-/** Twin engaged pilasters on the core, with a visible service riser between them. */
+/** Bolt-on repairable cladding; the concrete core/AABB behind it stays untouched. */
 export function controlCore(map: MapData, lit: MeshBuilder, decals: MeshBuilder, emit: MeshBuilder, mist: MeshBuilder, stencil: Tint): void {
   const core = map.solids.find((s) => s.kind === SOLID_KIND.pillar);
   if (!core) return;
-  const z = core.max[2], h = core.max[1], x = (core.min[0] + core.max[0]) / 2;
-  const width = (core.max[0] - core.min[0]) * 0.38;
-  for (const dx of [-width * 0.75, width * 0.75]) {
-    const cx = x + dx;
-    rounded(lit, cx, h / 2, z - 0.075, width, h - 0.02, 0.32, 0.085, tint(0x697075), SURFACE.concrete);
-    rounded(lit, cx, 0.3, z - 0.06, width + 0.07, 0.61, 0.44, 0.05, tint(HARDWARE), METAL);
-    if (dx < 0) wallDecal(decals, { axis: 'z', at: z + 0.085, dir: 1, centre: cx, span: width / 2 }, width * 0.43, width * 0.135, 2.66, STENCIL_UV, stencil);
-    contactShadow(mist, cx, 0, z - 0.06, width + 0.07, 0.44, 0, 0.22, 0.45);
-    box(lit, cx, 3.62, z + 0.085, width * 0.8, 0.23, 0.28, RECESS);
-    emit.addBox(cx, 3.57, z + 0.237, width * 0.69, 0.045, 0.026, { rgb: tint(0x8fecff, 2.8) });
-    const lower = { axis: 'z', dir: 1, at: z + 0.16, centre: cx, span: width / 2 } as const;
-    box(lit, cx, 0.38, z + 0.174, width * 0.68, 0.12, 0.055, RUBBER);
-    emit.addBox(cx, 0.375, z + 0.21, width * 0.58, 0.032, 0.023, { rgb: tint(ORANGE, 3.85) });
-    floorPaint(mist, cx, z + 0.62, 0.86, 1.14, 0.019, tint(ORANGE, 0.37));
-    floorPaint(mist, cx, z + 0.91, 0.64, 1.11, 0.023, tint(ORANGE, 0.49), undefined, 2);
-    wallDecal(mist, lower, width * 0.47, 0.47, 0.47, [0, 0, 1, 1], tint(ORANGE, 0.21), 0.02);
-  }
-  for (const dx of [-0.19, 0.19]) {
-    const a = new THREE.Vector3(x + dx, 0.33, z + 0.13), b = new THREE.Vector3(x + dx, h - 0.18, z + 0.13);
-    tube(lit, new THREE.LineCurve3(a, b), 1, 0.083, COPPER, METAL);
-    for (const y of [0.68, 1.43, 2.52, 3.64, 4.42]) box(lit, x + dx, y, z + 0.135, 0.28, 0.13, 0.29, HARDWARE);
+  const S = FINISH_SURFACE;
+  const { paint, steel, rubber, polymer } = FINISH;
+  const [x, , z] = core.min.map((lo, axis) => (lo + core.max[axis]) / 2);
+  const h = core.max[1];
+  const modules = [0.34, 2.20, 3.42, 4.64, h - 0.05];
+  for (const axis of ['x', 'z'] as const) for (const dir of [-1, 1] as const) {
+    const alongX = axis === 'x';
+    const a = alongX ? 0 : 2, run = alongX ? 2 : 0;
+    const f: WallFace = {
+      axis, dir, at: (dir > 0 ? core.max : core.min)[a], centre: alongX ? z : x,
+      span: (core.max[run] - core.min[run]) / 2,
+    };
+    const front = axis === 'z' && dir === 1;
+    const out = alongX ? (dir > 0 ? FACE.posX : FACE.negX) : (dir > 0 ? FACE.posZ : FACE.negZ);
+    // Single outward faces suffice for the flat seam lips and fastener heads.
+    const lip = (u: number, y: number, at: number, w: number, dy: number, hex = steel.color) => {
+      const p = wallPoint(f, u, y, at);
+      box(lit, p.x, p.y, p.z, alongX ? 0 : w, dy, alongX ? w : 0, hex, S.steel, out);
+    };
+    const width = 2 * f.span - 0.08;
+    wallBox(lit, f, 0, 0.165, 0.035, width, 0.32, 0.14, polymer.color, S.polymer);
+    wallDecal(decals, { ...f, at: f.at + dir * 0.105 }, f.span - 0.11, 0.105, 0.17, controlDecalUV('hazard'), WHITE, 0.005);
+    for (let i = 1; i < modules.length; i++) {
+      const lo = modules[i - 1], hi = modules[i];
+      wallBox(lit, f, 0, (lo + hi) / 2, 0.014, width, hi - lo - 0.047, 0.06,
+        i % 2 ? paint.color : PALETTE.trim, S.paint);
+      if (i === 1) continue;
+      lip(0, lo + 0.045, 0.05, width - 0.05, 0.055);
+      for (let j = -4; j <= 4; j++) lip(j * f.span * 0.215, lo + 0.145, 0.052, 0.057, 0.057);
+    }
+    if (!front) continue;
+
+    // 1.08 × 1.92 m access hatch, with a waist-high pull and a real raised frame.
+    const door = -0.91;
+    rounded(lit, x + door, 1.28, f.at + 0.073, 1.15, 1.94, 0.14, 0.035, tint(steel.color), S.steel);
+    wallBox(lit, f, door, 1.28, 0.145, 1.027, 1.82, 0.025, rubber.color, S.rubber);
+    wallBox(lit, f, door, 1.28, 0.168, 0.944, 1.73, 0.039, paint.color, S.paint);
+    for (const y of [0.68, 1.88]) wallBox(lit, f, door - 0.49, y, 0.194, 0.12, 0.18, 0.07, steel.color, S.steel);
+    wallBox(lit, f, door + 0.30, 1.07, 0.202, 0.16, 0.32, 0.05, polymer.color, S.polymer);
+    wallBox(lit, f, door + 0.30, 1.07, 0.245, 0.05, 0.20, 0.04, steel.color, S.steel);
+    wallDecal(decals, { ...f, at: f.at + 0.188, centre: x + door }, 0.34, 0.13, 1.77, controlDecalUV('hatch'), stencil, 0.003);
+    wallDecal(decals, { ...f, centre: x - 0.5 }, 1.14, 0.27, 2.85, STENCIL_UV, stencil, 0.052);
+
+    // Conduits emerge from a junction box and disappear through the ceiling plane.
+    wallBox(lit, f, 1.11, 0.87, 0.104, 0.83, 0.80, 0.19, polymer.color, S.polymer);
+    wallBox(lit, f, 1.11, 0.87, 0.203, 0.70, 0.67, 0.045, paint.color, S.paint);
+    for (const u of [0.90, 1.30]) {
+      const a = wallPoint(f, u, 1.17, 0.11), b = wallPoint(f, u, h, 0.11);
+      tube(lit, new THREE.LineCurve3(a, b), 1, 0.074, steel.color, S.steel);
+    }
+    for (const y of [1.56, 2.26, 3.48, 4.70, h - 0.26]) wallBox(lit, f, 1.10, y, 0.124, 0.73, 0.084, 0.17, steel.color, S.steel);
+    emit.addBox(x + 1.32, 1.04, f.at + 0.231, 0.081, 0.049, 0.008, { rgb: tint(PALETTE.glow, 1.1), faces: FACE.posZ });
+    contactShadow(mist, x, 0, f.at, width, 0.23, 0, 0.24, 0.55);
   }
 }
 
@@ -196,12 +230,31 @@ export function fixture(lit: MeshBuilder, mist: MeshBuilder, b: ArenaBox, color:
   floorPaint(mist, b.x, b.z, alongX ? 1.32 : 0.19, alongX ? 0.19 : 1.48, 0.021, color, undefined, 2);
 }
 
-/** Centerline trim and maintenance chevrons, muted to leave mint to gameplay. */
-export function controlRunway(lit: MeshBuilder, decals: MeshBuilder): void {
-  for (const x of [-1.72, 1.72]) {
-    // Painted steel guide, not floor aggregate: the warm floor map turns the
-    // narrow rail yellow-green under the Control practicals.
-    box(lit, x, 0.006, 8, 0.09, 0.012, 10.8, 0x819aa8, FINISH_SURFACE.paint, FACE.posY);
-    for (const z of [3.1, 7.3, 11.5]) floorPaint(decals, x, z, 0.27, 0.08, 0.014, WHITE, HAZARD_UV);
+/** S-01 floor plan in metres. All stamps are flush render-only quads. */
+export function controlFloor(decals: MeshBuilder, mist: MeshBuilder, bayX: number): void {
+  const mark = (tile: Parameters<typeof controlDecalUV>[0], x: number, z: number, w: number, d: number, rgb = WHITE) =>
+    floorPaint(decals, x, z, w / 2, d / 2, 0.009, rgb, controlDecalUV(tile));
+  const oldPaint = tint(FINISH.steel.color);
+  for (const z of [3.55, 5.95, 8.35, 10.75, 13.15]) {
+    mark('chevrons', 0, z, 2.6, 1.78, oldPaint);
+    for (const x of [-1.72, 1.72]) {
+      mark('lane', x, z, 0.17, 2.32, oldPaint);
+      mark('socket', x * 0.81, z + 0.66, 0.34, 0.32, tint(FINISH.steel.color));
+    }
+  }
+  mark('code', 0, 12.05, 1.50, 0.63, oldPaint);
+
+  // Drain and its steel shoulders separate the pedestrian lane from cargo staging.
+  for (let i = 0; i < 7; i++) mark('drain', -2.58, 3.50 + i * 1.54, 1.04, 1.53, oldPaint);
+  // Removable grates in the maintenance apron and directly in front of the pressure lock.
+  for (let i = 0; i < 4; i++) mark('grille', 3.87, 5.85 + i * 0.97, 1.93, 0.965, oldPaint);
+  for (let i = -1; i <= 1; i++) mark('grille', bayX + i * 1.95, -14.83, 1.93, 1.07, oldPaint);
+  mark('code', 3.86, 4.74, 1.13, 0.52, oldPaint);
+  mark('code', bayX, -13.61, 1.35, 0.61, oldPaint);
+
+  // Dark sealant leaks have a dense source and a thinner dragged tail; no luminous spill.
+  for (const [x, z, w, d] of [[1.10, 2.46, 0.46, 0.66], [1.30, 3.00, 0.29, 0.83],
+    [4.64, 9.64, 0.71, 0.52], [bayX - 2.46, -14.06, 0.62, 0.91], [bayX - 2.12, -13.28, 0.27, 0.56]]) {
+    floorPaint(mist, x, z, w, d, 0.013, tint(PALETTE.bg), undefined, 3);
   }
 }

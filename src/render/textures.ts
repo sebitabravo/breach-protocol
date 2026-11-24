@@ -6,6 +6,7 @@
  * que registra las llamadas de dibujo. Así la lógica de pintura se prueba sin DOM.
  */
 import * as THREE from 'three';
+import { STATE_COLORS } from './palette';
 import { mulberry32 } from './random';
 
 /** Subconjunto de CanvasRenderingContext2D que usan los generadores. */
@@ -19,6 +20,10 @@ export type Canvas2D = Pick<
   | 'textBaseline'
   | 'globalAlpha'
   | 'fillRect'
+  | 'clearRect'
+  | 'save'
+  | 'scale'
+  | 'restore'
   | 'beginPath'
   | 'moveTo'
   | 'lineTo'
@@ -109,15 +114,35 @@ export function paintRadialGlow<T extends CanvasSurface>(factory: SurfaceFactory
   return surface;
 }
 
-/**
- * Atlas 1024×512 de decals: la mitad superior es la etiqueta de sector
- * (estarcido) y la inferior, franjas de peligro. Un solo material para ambas
- * cosas en vez de una textura por decal.
- */
-export function paintDecalAtlas<T extends CanvasSurface>(factory: SurfaceFactory<T>, label: string): T | null {
-  const surface = factory(1024, 512);
+const ATLAS_W = 1024, ATLAS_H = 512;
+const LEGACY_CONTROL_W = 768;
+export const CONTROL_DECAL_SCALE = LEGACY_CONTROL_W / ATLAS_W;
+const CONTROL_TILES = {
+  chevrons: [776, 8, 240, 96],
+  lane: [776, 112, 44, 112],
+  socket: [828, 112, 56, 56],
+  code: [892, 112, 124, 56],
+  grille: [832, 180, 184, 140],
+  drain: [776, 232, 48, 168],
+  hazard: [832, 328, 184, 56],
+  hatch: [832, 392, 184, 48],
+} as const;
+
+/** Control's right-hand bank uses the same logical UVs (legacy 0–1) and draw. */
+export function controlDecalUV(tile: keyof typeof CONTROL_TILES): readonly [number, number, number, number] {
+  const [x, y, w, h] = CONTROL_TILES[tile];
+  return [x / LEGACY_CONTROL_W, 1 - (y + h) / ATLAS_H, (x + w) / LEGACY_CONTROL_W, 1 - y / ATLAS_H];
+}
+
+/** One 1024×512 texture for hazards, lettering, and Control's surface stamps. */
+export function paintDecalAtlas<T extends CanvasSurface>(factory: SurfaceFactory<T>, label: string, control = false): T | null {
+  const surface = factory(ATLAS_W, ATLAS_H);
   const ctx = surface?.getContext('2d');
   if (!surface || !ctx) return null;
+  if (control) {
+    ctx.save();
+    ctx.scale(CONTROL_DECAL_SCALE, 1);
+  }
   ctx.fillStyle = 'rgba(255,255,255,1)';
   ctx.font = 'bold 170px monospace';
   ctx.textAlign = 'center';
@@ -129,19 +154,100 @@ export function paintDecalAtlas<T extends CanvasSurface>(factory: SurfaceFactory
     ctx.font = 'bold 45px monospace';
     ctx.fillText('07 // PRESSURE LOCK', 512, 24);
   }
-  // The node test factory only implements the shared drawing subset.
-  const erase = (ctx as Partial<CanvasRenderingContext2D>).clearRect?.bind(ctx);
-  if (erase) {
-    const rng = mulberry32(0x5ca1e);
-    for (let i = 0; i < 1900; i += 1) {
-      erase(rng() * 1024, 45 + rng() * 170, 0.7 + rng() * 7, 0.7 + rng() * 3);
-    }
-    for (const x of [79, 281, 480, 680, 889]) {
-      erase(x, 64, 7, 48);
-      erase(x + 4, 147, 7, 45);
-    }
+  const rng = mulberry32(0x5ca1e);
+  for (let i = 0; i < 1900; i += 1) {
+    ctx.clearRect(rng() * 1024, 45 + rng() * 170, 0.7 + rng() * 7, 0.7 + rng() * 3);
+  }
+  for (const x of [79, 281, 480, 680, 889]) {
+    ctx.clearRect(x, 64, 7, 48);
+    ctx.clearRect(x + 4, 147, 7, 45);
+  }
+  if (control) {
+    ctx.restore();
+    paintControlStamps(ctx);
   }
   return surface;
+}
+
+function paintControlStamps(ctx: Canvas2D): void {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const rng = mulberry32(0x1a9e);
+  const stamp = (tile: keyof typeof CONTROL_TILES, draw: (x: number, y: number, w: number, h: number) => void) => {
+    const [x, y, w, h] = CONTROL_TILES[tile];
+    draw(x, y, w, h);
+  };
+  const rect = (color: string, x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  const wear = (x: number, y: number, w: number, h: number, n: number) => {
+    for (let i = 0; i < n; i++) ctx.clearRect(x + rng() * (w - 9), y + rng() * (h - 5), 1 + rng() * 8, 1 + rng() * 4);
+  };
+  stamp('chevrons', (x, y, w, h) => {
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 12;
+    for (const dy of [10, 49]) {
+      // floorPaint maps the top of the image toward +Z; the tips lead toward the core (-Z).
+      ctx.beginPath();
+      ctx.moveTo(x + 10, y + dy);
+      ctx.lineTo(x + w / 2, y + dy + 30);
+      ctx.lineTo(x + w - 10, y + dy);
+      ctx.stroke();
+    }
+    wear(x, y, w, h, 200);
+  });
+  stamp('lane', (x, y, w, h) => {
+    rect('#fff', x + 6, y, w - 12, h);
+    wear(x, y, w, h, 160);
+  });
+  stamp('socket', (x, y, w, h) => {
+    rect('#949494', x + 3, y + 3, w - 6, h - 6);
+    rect('#343434', x + 6, y + 6, w - 12, h - 12);
+    rect('#d4d4d4', x + 12, y + 20, w - 24, 16);
+    rect('#202020', x + 12, y + 25, w - 24, 6);
+    for (const dx of [8, w - 12]) for (const dy of [8, h - 12]) rect('#fff', x + dx, y + dy, 4, 4);
+  });
+  stamp('grille', (x, y, w, h) => {
+    rect('#242424', x, y, w, h);
+    for (let dy = 6; dy < h - 12; dy += 22) {
+      rect('#919191', x + 8, y + dy, w - 16, 9);
+      rect('#e0e0e0', x + 8, y + dy, w - 16, 3);
+    }
+    for (const dx of [0, w / 2 - 3, w - 8]) rect('#797979', x + dx, y, dx === 0 || dx === w - 8 ? 8 : 6, h);
+    rect('#aaa', x, y, w, 4);
+    rect('#666', x, y + h - 4, w, 4);
+  });
+  stamp('drain', (x, y, w, h) => {
+    rect('#aaa', x, y, w, h);
+    rect('#666', x + 7, y, w - 14, h);
+    rect('#141414', x + 17, y, w - 34, h);
+    for (const dy of [24, 84, 144]) rect('#454545', x + 17, y + dy, w - 34, 4);
+  });
+  const stencil = (tile: 'code' | 'hatch', headline: string, subline: string) => stamp(tile, (x, y, w, h) => {
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 25px monospace';
+    ctx.fillText(headline, x + w / 2, y + h * 0.32);
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText(subline, x + w / 2, y + h * 0.77);
+    wear(x, y, w, h, 34);
+  });
+  stencil('code', 'S-01', 'CONTROL');
+  stencil('hatch', 'P-01', 'ACCESO');
+  stamp('hazard', (x, y, w, h) => {
+    rect('#080f14', x, y, w, h);
+    ctx.fillStyle = STATE_COLORS.warning;
+    for (let dx = 0; dx < w - 25; dx += 29) {
+      ctx.beginPath();
+      ctx.moveTo(x + dx, y + h);
+      ctx.lineTo(x + dx + 14, y + h);
+      ctx.lineTo(x + dx + 38, y);
+      ctx.lineTo(x + dx + 24, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+    wear(x, y, w, h, 110);
+  });
 }
 
 /** Franjas de 45° ámbar y negro: marcado de peligro en el piso. */

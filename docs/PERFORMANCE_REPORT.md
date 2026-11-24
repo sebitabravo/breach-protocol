@@ -285,6 +285,45 @@ Se conserva **1.26 MP**: el mayor techo que pasó también las dos corridas comp
 Sin errores de consola ni página. Se cumple el límite p99 de 18.5 ms; un percentil por sí solo no
 cuenta todos los frames perdidos. Los conteos de pérdidas de la sonda se reportan por separado.
 
+## Detalle de superficies en Control (T3/S3, S6)
+
+`surface-detail.spec.ts` proyecta al píxel las mismas regiones en metros en Chromium (1280×720,
+`high`, sin HUD ni arma en las capturas de medición). Las diferencias de luma están en códigos
+sRGB de 8 bits; la varianza está en códigos². Dos corridas previas a la implementación y la
+corrida final dieron:
+
+| Sonda | Antes | Después | Umbral |
+| --- | ---: | ---: | ---: |
+| Varianza del recorte de piso | 198.23–226.17 | 867.45 | > 350 |
+| Varianza dentro del pasillo | 11.05–13.36 | 1408.00 | > 70 |
+| Bordes de pintura del pasillo (salto ≥ 9) | 0.02–0.04% | 28.29% | > 6% |
+| Contraste medio en la rejilla, transversal a las barras / paralelo | 1.07–1.19 / 0.66–0.67 | 15.05 / 1.23 | > 4 transversal y > 1.7× paralelo |
+| Luma de los hombros menos el canal | 0.17–0.20 | 56.80 | > 4.5 |
+| Bordes dentro del pilar (salto ≥ 9) | 11.55% | 25.94% | > 16% |
+| Zonas detectadas (pasillo, rejilla, drenaje) | 0/3 | 3/3 | 3/3 |
+
+Las pruebas de piso y pilar fallaron antes y pasaron después; los controles de draws y
+`premium.spec.ts` pasaron en ambos builds. El piso se pinta con el atlas de decals existente
+(1024×512, sin texturas adicionales) y las manchas usan la atmósfera existente. La chapa, el
+registro, los conductos y el LED del pilar van a los lotes PBR/emisivo existentes. El costo neto
+en el mismo encuadre de la prueba fue **0 draws, +172 triángulos en régimen** y **+312** en el
+primer frame con sombras de `medium`/`high`. Los draws iniciales/en régimen no cambiaron:
+`low` 15/15 (límite 20), `medium` 25/22 (30), `high` 28/25 (60).
+
+`bun run bench:frames --label surface-detail --presets low,medium,high`, Apple M3 con ANGLE/Metal,
+Chromium con ventana, 1600×900 CSS a DPR 2, 20 s por preset tras calentar; cero errores de consola
+o página. Draws y triángulos corresponden al último frame del guion, no al encuadre fijo de arriba.
+
+| Preset | Canvas final | FPS | rAF p50 / p95 / p99 (ms) | CPU render p50 / p95 / p99 (ms) | Draws | Triángulos |
+| --- | --- | ---: | --- | --- | ---: | ---: |
+| low | 523×294 | 60.0 | 16.7 / 18.2 / 18.6 | 1.0 / 1.4 / 1.6 | 16 | 50 252 |
+| medium | 979×551 | 60.0 | 16.7 / 18.0 / 18.6 | 0.4 / 1.6 / 1.8 | 22 | 50 255 |
+| high | 1496×841 | 60.0 | 16.7 / 18.1 / 18.5 | 0.4 / 1.6 / 1.7 | 25 | 50 146 |
+
+`high` pasó el límite de 59.6 fps y quedó justo en el máximo de 18.5 ms p99. No se reprodujeron
+los 17.6 ms p99 de la medición histórica; esta corrida no aísla el tiempo GPU de los detalles.
+No se tocaron presets, resolución adaptativa ni postprocesado.
+
 ## Pendiente
 
 - Medir a 120 Hz: el criterio de subida de `auto` cambia (los frames de 8.3 ms ya cumplen el umbral viejo de 12 ms).
