@@ -207,3 +207,11 @@ suites fallaban por timeout de forma no reproducible. Tras limpiarlos, `premium.
 verde (1280×720, 1024×768, 390×844, 320×640, más el caso Sector 01 y el de toque) y
 `mobile-layout.spec.ts` 15/15. Regla operativa: no correr dos suites WebGL en paralelo sobre esta
 máquina.
+
+L13 (verificación independiente, riesgo item 3): el verificador bloqueó la primera versión del arreglo
+táctil. Enrutar los controles de un solo disparo por `click` nativo los dejó muertos cuando ya había otro
+dedo apoyado, porque Chromium no sintetiza `click` con un segundo puntero activo: salto medía subida
+0.000 con el stick apretado y pausa no salía de `playing`. Ningún test lo cubría. El arreglo final activa
+en `pointerup` del mismo `pointerId` con el dedo todavía sobre el control; `pointercancel` limpia. La
+re-verificación pasó 32/32 y 2/2 sondas en las dos orientaciones, incluyendo soltar fuera del botón,
+cancelación, foco y teclado. Evidencia de que el verificador independiente se ganó su lugar.
