@@ -171,10 +171,10 @@ a {
 
 /* The shell still owns visibility and focus. Only the arriving content moves. */
 @media (prefers-reduced-motion: no-preference) {
-  #app:not([data-motion="reduce"]) :is(#screen-menu, #screen-briefing, #screen-result, #screen-tutorial-handoff) > :not(.menu__backdrop) {
+  #app:not([data-motion="reduce"]) :is(#screen-briefing, #screen-result, #screen-tutorial-handoff) > * {
     animation: screen-arrive var(--t-base) both;
   }
-  #app:not([data-motion="reduce"]) :is(#screen-menu, #screen-briefing, #screen-result)::after,
+  #app:not([data-motion="reduce"]) :is(#screen-briefing, #screen-result)::after,
   #app:not([data-motion="reduce"])[data-screen="playing"]::after {
     content: '';
     position: absolute;

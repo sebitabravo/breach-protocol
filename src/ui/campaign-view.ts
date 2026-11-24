@@ -4,8 +4,10 @@ import {
   isSectorUnlocked,
   type ProgressState,
 } from '../core/progress';
+import { MATCH_SECONDS } from '../core/constants';
 import { SECTOR_IDS, sectorInfo, type SectorId } from '../core/sectors';
-import { t, formatNumber, formatDurationMs } from '../i18n/runtime';
+import { t, formatClock, formatNumber, formatDurationMs } from '../i18n/runtime';
+import { MAX_NODES } from '../wasm/protocol';
 import { byId } from './dom';
 
 function clock(ms: number | null): string {
@@ -25,14 +27,44 @@ export function recommendedSector(state: ProgressState): SectorId {
   return SECTOR_IDS.find((id) => isSectorUnlocked(state, id) && !isSectorCleared(state, id)) ?? 2;
 }
 
-/** Pinta el menú a partir del progreso. Daily y Overflow están ocultos para el
- *  jugador (P4): sus rutas de código quedan intactas, pero el menú no las nombra. */
+// The engine is still loading on first paint. Mirror only the opening encounter
+// from mission_composition; menu-survey.test.ts pins this against the WASM snapshot.
+const OPENING_DRONES = [4, 4, 5] as const;
+
+export function menuSurvey(state: ProgressState) {
+  const id = recommendedSector(state);
+  const { code, title, briefing } = sectorInfo(id);
+  return { id, code, title, briefing, terminals: MAX_NODES, drones: OPENING_DRONES[id], time: formatClock(MATCH_SECONDS) };
+}
+
+/** Pinta el menú a partir del progreso. Daily y Overflow están ocultos para el jugador (P4). */
 export function renderMenu(state: ProgressState): void {
-  const sector = sectorInfo(recommendedSector(state));
-  const code = sector.code.toLowerCase().replace('_', ' ');
-  byId('menu-sector-code').textContent = `${code} · ${sector.title.toLowerCase()}`;
+  const sector = menuSurvey(state);
+  const code = sector.code.replace('_', ' ');
+  byId('menu-sector-code').textContent = `${code} · ${sector.title}`;
+  byId('menu-sector-number').textContent = sector.code.slice(-2);
   byId('menu-play-meta').textContent = code;
-  byId('menu-cleared').textContent = `${SECTOR_IDS.filter((id) => isSectorCleared(state, id)).length}/3`;
+  const briefing = byId('menu-briefing');
+  if (briefing.textContent !== sector.briefing) briefing.textContent = sector.briefing;
+  byId('menu-survey-nodes').textContent = formatNumber(sector.terminals);
+  byId('menu-survey-drones').textContent = formatNumber(sector.drones);
+  byId('menu-survey-time').textContent = sector.time;
+  byId('menu-survey-code').textContent = sector.code;
+
+  byId('menu-network-rows').replaceChildren(...SECTOR_IDS.map((id) => {
+    const { code, title } = sectorInfo(id);
+    const cleared = isSectorCleared(state, id);
+    const row = document.createElement('li');
+    const number = document.createElement('span');
+    const name = document.createElement('span');
+    const label = document.createElement('b');
+    row.dataset.state = cleared ? 'cleared' : 'pending';
+    number.textContent = code.slice(-2);
+    name.textContent = title;
+    label.textContent = t(cleared ? 'menu.stateRecovered' : 'menu.statePending');
+    row.append(number, name, label);
+    return row;
+  }));
 }
 
 export function renderSectorCards(state: ProgressState): void {

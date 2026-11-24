@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#080f14" />
     <title>SEBITA: BREACH PROTOCOL</title>
     <meta name="description" content="FPS de supervisión en la web. Rust + WebAssembly + Three.js. Un proyecto de ingeniería de sebita.dev." />
     <meta property="og:title" content="SEBITA: BREACH PROTOCOL" />
@@ -13,32 +13,6 @@
     <link rel="preload" href="%BASE_URL%fonts/GeistPixel-Square.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="%BASE_URL%fonts/GeistMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="%BASE_URL%bp_core.wasm" as="fetch" crossorigin />
-    <style>
-      /* Paint the same menu grid before the game owns data-screen. */
-      #app[data-screen="shell"] #screen-menu {
-        display: grid;
-        grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
-        grid-template-rows: minmax(0, 1fr) auto;
-        gap: var(--dist-3);
-        padding: calc(var(--dist-3) + var(--safe-t)) calc(var(--dist-3) + var(--safe-r)) var(--dist-2) calc(var(--dist-3) + var(--safe-l));
-        overflow: auto;
-      }
-      @media (max-width: 760px) {
-        #app[data-screen="shell"] #screen-menu {
-          grid-template-columns: minmax(0, 1fr);
-          grid-template-rows: auto auto;
-          gap: var(--dist);
-          padding: calc(var(--dist) + var(--safe-t)) calc(var(--dist-2) + var(--safe-r)) var(--dist) calc(var(--dist-2) + var(--safe-l));
-        }
-      }
-      @media (max-height: 500px) {
-        #app[data-screen="shell"] #screen-menu {
-          padding-top: var(--dist);
-          padding-bottom: var(--dist);
-          gap: var(--dist-2);
-        }
-      }
-    </style>
   </head>
   <body>
     <div id="app" data-screen="shell">
@@ -72,11 +46,11 @@
       <!-- ============================ MENU ============================ -->
       <section id="screen-menu" class="screen screen--menu" aria-label="Menú principal" data-i18n-aria="menu.aria">
         <aside class="menu__nav">
-          <div class="wordmark wordmark--lg menu__wordmark">
-            <span class="wordmark__slash">//</span>
-            <span class="wordmark__text">SEBITA<span class="wordmark__colon">:</span> BREACH<br />PROTOCOL</span>
-          </div>
-          <p class="menu__tagline" data-i18n="menu.tagline">La red cayó. Queda una última conexión.</p>
+          <h1 class="wordmark wordmark--lg menu__wordmark">
+            <span><span class="wordmark__slash" aria-hidden="true">//</span> SEBITA:</span>
+            <span class="wordmark__text menu__wordmark-title">BREACH PROTOCOL</span>
+          </h1>
+          <p class="menu__tagline" data-i18n="menu.tagline">Eres el operador de contención 07.</p>
           <nav class="menu__list" aria-label="Menú principal" data-i18n-aria="menu.aria">
             <button class="navitem navitem--primary" data-action="play">
               <span class="navitem__label" data-i18n="menu.play">Jugar</span><span class="navitem__meta" id="menu-play-meta">sector 01</span>
@@ -91,27 +65,28 @@
         </aside>
 
         <div class="menu__stage">
-          <div class="panel menu__art">
-            <div class="panel__head">
-              <span class="panel__label" id="menu-sector-code">sector 01 · core room</span>
-              <span class="chip chip--live" data-i18n="menu.simulation">simulación</span>
+          <section class="panel menu__art" aria-labelledby="menu-sector-code">
+            <header class="panel__head">
+              <h2 class="panel__label" id="menu-sector-code"></h2>
+              <span class="panel__label" data-i18n="menu.briefingLabel">informe de sector</span>
+            </header>
+            <div class="menu__sector" aria-hidden="true"><b id="menu-sector-number">01</b></div>
+            <div class="menu__transcript">
+              <span class="menu__prompt" aria-hidden="true">&gt;</span>
+              <p id="menu-briefing"></p>
+              <span id="menu-briefing-reveal" aria-hidden="true" hidden></span>
             </div>
-            <div class="menu__scene" aria-hidden="true">
-              <span class="menu__sector">SECTOR<br /><b>01</b></span>
-              <span class="menu__monogram">//</span>
-            </div>
-            <dl class="kv">
-              <div><dt data-i18n="menu.kvCore">núcleo</dt><dd>rust → wasm</dd></div>
-              <div><dt data-i18n="menu.kvRender">render</dt><dd>three.js</dd></div>
-              <div><dt data-i18n="menu.kvFixed">paso fijo</dt><dd>60 hz</dd></div>
+            <dl class="menu__survey">
+              <div><dt data-i18n="hud.nodes">terminales</dt><dd id="menu-survey-nodes"></dd></div>
+              <div><dt data-i18n="menu.openingDrones">drones · 1.ª oleada</dt><dd id="menu-survey-drones"></dd></div>
+              <div><dt data-i18n="menu.estimate">tiempo estimado</dt><dd id="menu-survey-time"></dd></div>
+              <div><dt data-i18n="menu.sectorCode">código de sector</dt><dd id="menu-survey-code"></dd></div>
             </dl>
-          </div>
-          <div class="panel menu__status">
-            <div class="panel__head"><span class="panel__label" data-i18n="menu.networkStatus">estado de la red</span></div>
-            <ul class="menu__stats">
-              <li><span data-i18n="menu.cleared">sectores recuperados</span><b id="menu-cleared">0/3</b></li>
-            </ul>
-          </div>
+          </section>
+          <section class="panel menu__status" aria-labelledby="menu-network-title">
+            <header class="panel__head"><h2 class="panel__label" id="menu-network-title" data-i18n="menu.networkStatus">estado de la red</h2></header>
+            <ul class="menu__stats" id="menu-network-rows" role="list"></ul>
+          </section>
         </div>
 
         <footer class="menufoot">
@@ -698,6 +673,7 @@
         <span data-i18n="contextLost.body">El navegador soltó el contexto WebGL. Esperando recuperación…</span>
       </div>
     </div>
+    <script type="module" src="/src/ui/menu-shell.ts"></script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -3,6 +3,7 @@ import type { Renderer } from '../../src/render/renderer';
 import type { Engine, WorldEvent } from '../../src/wasm/bridge';
 import { EVT, I, INPUT_LEN } from '../../src/wasm/protocol';
 import { mockApi, screenIs, seedStorage } from './support';
+import { ES } from '../../src/i18n/catalog';
 
 const capture = process.env.PREM_CAPTURE === '1';
 const nitCapture = process.env.NIT_CAPTURE === '1';
@@ -234,6 +235,194 @@ test('a real touch activates pause on release and resumes once', async ({ page }
   }
   await page.locator('#screen-pause [data-action="resume"]').tap();
   await screenIs(page, 'playing');
+});
+
+const PALETTE_TOKENS = ['--bg', '--fill', '--text', '--muted', '--subtle', '--border', '--state-ok', '--warning', '--danger'] as const;
+type PaletteProbe = [token: typeof PALETTE_TOKENS[number], selector: string, property: string];
+
+async function measurePalette(page: Page, probes: PaletteProbe[], scanLanding = false) {
+  return page.evaluate(({ tokens, probes, scanLanding }) => {
+    const root = getComputedStyle(document.documentElement);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true })!;
+    // Normalize both authored and computed CSS colors, including CSS Color 4
+    // syntax, to 8-bit sRGB. Keep alpha so partial transparency cannot pass.
+    function rgba(color: string): number[] {
+      if (!CSS.supports('color', color)) throw new Error(`Invalid CSS color: ${color}`);
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      return Array.from(ctx.getImageData(0, 0, 1, 1, { colorSpace: 'srgb' }).data);
+    }
+    const values = Object.fromEntries(tokens.map((token) => {
+      const source = root.getPropertyValue(token).trim();
+      const channels = rgba(source);
+      if (channels[3] !== 255) throw new Error(`Expected an opaque root token: ${token} = ${source}`);
+      return [token, channels.slice(0, 3).join(',')];
+    }));
+    const mismatches = probes.flatMap(([token, selector, property]) => {
+      const node = document.querySelector(selector);
+      const actual = node ? rgba(getComputedStyle(node).getPropertyValue(property)).join(',') : 'missing';
+      return actual === `${values[token]},255` ? [] : [{ selector, property, token, expected: values[token], actual }];
+    });
+    if (!scanLanding) return { mismatches };
+
+    const menu = document.querySelector('#screen-menu')!;
+    const base = [8, 15, 20, 255];
+    const palette = new Set([base.join(','), ...Object.values(values).map((value) => `${value},255`)]);
+    const outside = new Set<string>();
+    for (const node of menu.querySelectorAll('.menu__art, .menu__art *, .menu__status, .menu__status *')) {
+      for (const pseudo of [null, '::before', '::after']) {
+        const style = getComputedStyle(node, pseudo);
+        if (pseudo && ['none', 'normal'].includes(style.content)) continue;
+        const colors = [style.color, style.backgroundColor];
+        for (const edge of ['top', 'right', 'bottom', 'left']) {
+          if (style.getPropertyValue(`border-${edge}-style`) !== 'none') colors.push(style.getPropertyValue(`border-${edge}-color`));
+        }
+        for (const color of colors) {
+          const channels = rgba(color);
+          if (channels[3] !== 0 && !palette.has(channels.join(','))) outside.add(color);
+        }
+        if (style.backgroundImage !== 'none') outside.add(style.backgroundImage);
+      }
+    }
+    return { base: rgba(getComputedStyle(menu).backgroundColor), outside: [...outside], mismatches };
+  }, { tokens: PALETTE_TOKENS, probes, scanLanding });
+}
+
+test.describe('landing shell', () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+
+  test('the sector card is filled, framed, and keeps the title on two intentional lines', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await seedStorage(page, { tutorialSeen: true });
+    await page.goto('/');
+    await screenIs(page, 'menu');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const card = page.locator('.menu__art');
+    const layout = await card.evaluate((el) => {
+      const frame = el.getBoundingClientRect();
+      const sections = ['.panel__head', '.menu__sector b', '#menu-briefing', '.menu__survey'];
+      const intervals = sections.flatMap((sel) => {
+        const node = el.querySelector(sel);
+        if (!node?.checkVisibility()) return [];
+        const r = node.getBoundingClientRect();
+        return [{ start: Math.max(r.top, frame.top), end: Math.min(r.bottom, frame.bottom) }];
+      }).sort((a, b) => a.start - b.start);
+      let filled = 0, end = frame.top;
+      for (const interval of intervals) {
+        filled += Math.max(0, interval.end - Math.max(end, interval.start));
+        end = Math.max(end, interval.end);
+      }
+      const number = el.querySelector('.menu__sector b')!;
+      const r = number.getBoundingClientRect();
+      const inside = (box: DOMRect) => r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right;
+      const clippingParents = [];
+      for (let node = number.parentElement; node && node !== el; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if ((style.overflowX !== 'visible' || style.overflowY !== 'visible') && !inside(node.getBoundingClientRect())) clippingParents.push(node.className);
+      }
+      return { filled: filled / frame.height, inside: inside(frame), clippingParents, number: number.textContent };
+    });
+    expect.soft(layout.filled, 'header, numeral, briefing copy and survey occupy at least 75% of the card height').toBeGreaterThanOrEqual(0.75);
+    expect.soft(layout).toMatchObject({ inside: true, clippingParents: [], number: '01' });
+    const briefing = card.locator('#menu-briefing');
+    await expect.soft(briefing).toBeVisible({ timeout: 1_500 });
+    await expect.soft(briefing).toHaveText(/\S/, { timeout: 1_500 });
+    await expect.soft(card.locator('.menu__survey dd')).toHaveText(['3', '4', '3:00', 'SECTOR_01'], { timeout: 1_500 });
+    const title = page.locator('.menu__wordmark-title');
+    await expect.soft(title).toHaveText('BREACH PROTOCOL', { timeout: 1_500 });
+    if (await title.count()) {
+      expect(await title.evaluate((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        const line = text.getBoundingClientRect();
+        const mark = el.closest('.menu__wordmark')!.getBoundingClientRect();
+        const rail = el.closest('.menu__nav')!.getBoundingClientRect();
+        return { lines: text.getClientRects().length, fits: line.right <= rail.right, twoRows: line.top > mark.top, size: getComputedStyle(el).fontSize };
+      })).toEqual({ lines: 1, fits: true, twoRows: true, size: '34px' });
+    }
+  });
+
+  test('reduced motion paints the full briefing and progress rows before WebGL starts', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const fonts = new Set<string>();
+    page.on('request', (request) => {
+      if (request.resourceType() === 'font') fonts.add(new URL(request.url()).pathname);
+    });
+    // Hold back the engine: the landing shell must not need the renderer to paint.
+    await page.route(/\/assets\/game-[^/]+\.js$/, () => {});
+    await seedStorage(page, { tutorialSeen: true, progress: { sectors: [{ wins: 1 }] } });
+    await page.goto('/');
+    await expect(page.locator('#app')).toHaveAttribute('data-screen', 'shell');
+    expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
+    const menu = page.locator('#screen-menu');
+    await expect.soft(menu.locator('#menu-briefing')).toHaveText(ES['sector.cryo.briefing'], { timeout: 1_500 });
+    await expect.soft(menu.locator('#menu-briefing')).toBeVisible({ timeout: 1_500 });
+    await expect.soft(menu.locator('.menu__sector b')).toHaveText('02', { timeout: 1_500 });
+    const rows = menu.locator('.menu__status li');
+    await expect.soft(rows).toHaveCount(3, { timeout: 1_500 });
+    await expect.soft(rows).toHaveText([/01.*Control.*recuperado/i, /02.*Criopreservación.*pendiente/i, /03.*Archivo.*pendiente/i], { timeout: 1_500 });
+    expect.soft(await menu.evaluate((el) => ({
+      typing: el.querySelector('[data-typing]') !== null,
+      animations: el.getAnimations({ subtree: true }).filter((animation) => animation.pending || animation.playState === 'running').length,
+    }))).toEqual({ typing: false, animations: 0 });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect.soft([...fonts].filter((path) => ![
+      '/fonts/GeistPixel-Square.woff2', '/fonts/GeistMono-Regular.woff2', '/fonts/GeistMono-Medium.woff2',
+    ].includes(path)), 'no requests outside the existing Geist font set').toEqual([]);
+    expect.soft(await measurePalette(page, [
+      ['--bg', 'body', 'background-color'],
+      ['--fill', '.menu__art', 'background-color'],
+      ['--text', '.menu__survey dd', 'color'],
+      ['--muted', '.menu__survey dt', 'color'],
+      ['--subtle', '.menu__stats li > :first-child', 'color'],
+      ['--border', '.menu__art', 'border-top-color'],
+      ['--state-ok', '.menu__stats [data-state="cleared"] b', 'color'],
+    ], true), 'all six landing swatches occupy their roles, with no off-palette colors').toEqual({
+      base: [8, 15, 20, 255], outside: [], mismatches: [],
+    });
+  });
+
+  test('boot status surfaces use the warning and danger tokens', async ({ page }) => {
+    await page.route('**/bp_core.wasm', () => {});
+    await page.goto('/?boot=slow', { waitUntil: 'domcontentloaded' });
+    await page.locator('#screen-menu [data-action="play"]').click();
+    await expect(page.locator('#screen-boot .boot__slow')).toBeVisible();
+    expect(await measurePalette(page, [['--warning', '#screen-boot .boot__slow', 'color']])).toEqual({ mismatches: [] });
+
+    await page.goto('/?boot=unsupported', { waitUntil: 'domcontentloaded' });
+    await screenIs(page, 'fallback');
+    const failure = '#fallback-missing .check__dot';
+    await expect(page.locator(failure).first()).toBeVisible();
+    expect(await measurePalette(page, [['--danger', failure, 'background-color']])).toEqual({ mismatches: [] });
+  });
+
+  for (const gesture of ['click', 'key'] as const) {
+    test(`the first-paint reveal can be skipped with a ${gesture}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.route(/\/assets\/game-[^/]+\.js$/, () => {});
+      const time = new Date('2026-01-01T00:00:00Z');
+      await page.clock.install({ time });
+      await page.clock.pauseAt(new Date(time.getTime() + 100));
+      await page.goto('/');
+      const visual = page.locator('#menu-briefing-reveal');
+      await expect(visual).toBeVisible();
+      const first = await visual.textContent();
+      await page.clock.runFor(320);
+      const typed = (await visual.textContent()) ?? '';
+      const full = ES['sector.control.briefing'];
+      expect(typed.length).toBeGreaterThan(first?.length ?? 0);
+      expect(typed.length).toBeLessThan(full.length);
+      expect(full.startsWith(typed)).toBe(true);
+      if (gesture === 'click') await visual.click();
+      else await page.keyboard.press('Tab');
+      await expect(visual).toBeHidden();
+      await expect(page.locator('#menu-briefing')).toHaveText(full);
+      if (gesture === 'key') await expect(page.locator('#screen-menu [data-action="play"]')).toBeFocused();
+    });
+  }
 });
 
 for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]) {
