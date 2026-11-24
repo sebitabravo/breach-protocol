@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { seedStorage } from './support';
 
-test('the cold shell paints and Jugar queues a match while game JS is still blocked', async ({ page }) => {
+test('the cold shell paints and Jugar queues a match while game JS is still blocked', async ({ page, browserName }) => {
   await seedStorage(page, { tutorialSeen: true });
   await page.addInitScript(() => {
     const timings = { bootAt: 0, playingAt: 0, firstFrameAt: 0, frameMs: 0, bootLinks: 0, firstFrameLinks: 0 };
@@ -49,7 +49,11 @@ test('the cold shell paints and Jugar queues a match while game JS is still bloc
     const app = page.locator('#app');
     const play = page.locator('#screen-menu').getByRole('button', { name: /^Jugar/ });
     await expect(play).toBeVisible({ timeout: 5_000 });
-    await expect.poll(() => page.evaluate(() => performance.getEntriesByName('first-paint').length)).toBe(1);
+    // Chromium records `first-paint`. WebKit 26 records `first-contentful-paint`
+    // and does not emit `first-paint`. Either entry is one recorded paint of the
+    // shell; the Chromium name and count stay exact.
+    const paintEntry = browserName === 'webkit' ? 'first-contentful-paint' : 'first-paint';
+    await expect.poll(() => page.evaluate((name) => performance.getEntriesByName(name).length, paintEntry)).toBe(1);
     await expect(page.locator('link[rel="preload"][as="fetch"][crossorigin][href="/bp_core.wasm"]')).toHaveCount(1);
     await expect(page.locator('link[rel="modulepreload"][href*="/game-"]')).toHaveCount(1);
     expect(artRequests).toEqual([]);
