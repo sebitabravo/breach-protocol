@@ -28,6 +28,7 @@ La [spec de interfaz](tests/e2e/premium.spec.ts), ejecutada en Apple M3 con macO
 | **Móvil emulado** con MSAA conservado, antes del grade | Apple M3, macOS, Chromium con ventana y la misma GPU del equipo; `bench:frames --mobile`, táctil, DPR 3, CPU ralentizada 4× durante los 20 s de muestra | En medio, rAF p95 **17,6 ms** tanto en vertical (390×844 CSS) como en horizontal (844×390 CSS). El experimento sin MSAA no mejoró ese percentil y se descartó. |
 
 [Informe de performance y comandos de reproducción](docs/PERFORMANCE_REPORT.md). El intervalo de `requestAnimationFrame` no mide tiempo de GPU. El perfil móvil no mide hardware de teléfono.
+[Verificación en un teléfono físico](docs/device-verification.md).
 
 ## Cómo ejecutarlo
 
