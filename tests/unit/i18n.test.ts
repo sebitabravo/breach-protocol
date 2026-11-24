@@ -156,6 +156,7 @@ describe('1 · paridad de claves entre locales — owner: src/i18n/catalog.ts', 
       'hud.overflowCode', // 'OVERFLOW'
       'menu.kvRender', // 'render'
       'objective.terminalFmt', // 'Terminal {n}'
+      'sector.control.title', // canonical sector name 'Control' in both languages
       'pause.tabAudio', // 'Audio'
       'pause.audio', // 'Audio'
       'pause.gfxBloom', // 'Bloom'

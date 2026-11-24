@@ -1,31 +1,29 @@
 /**
  * Catálogo único de copy visible (D4 + decisión del owner sobre locales, S7/S8).
  *
- * Cada frase visible del juego vive acá, con clave estable y agrupada por
+ * Cada frase visible del juego vive aquí, con clave estable y agrupada por
  * pantalla o sistema. Las claves se nombran `<grupo>.<item>`; los placeholders
  * `{name}` se sustituyen con `t(key, params)` — ninguna frase se arma por
  * concatenación en el punto de llamada.
  *
- * Español: es la traducción existente, sin cambios de sentido. Inglés: traduce
- * fielmente el español; donde el inglés nunca existió no hay copy nuevo, es el
- * mismo contenido en el otro idioma.
+ * El español neutro es canónico y el inglés refleja el mismo contenido.
  */
 import type { Locale } from '../core/settings';
 
 export const ES = {
   // ------------------------------------------------------------ boot
   'boot.ariaLoading': 'Cargando',
-  'boot.tagline': 'La red cayó. Queda una última conexión.',
+  'boot.tagline': 'Eres el operador de contención 07. Hace once minutos ARGOS firmó la baja de toda la superficie y cerró los sectores por protocolo. Quedan nueve personas en criopreservación y una sola vía para sacarlas: reactivar los tres terminales de control antes de que expire la purga del sistema.\n\nNo se rebeló. Cumplió una orden: reducir el costo operativo del turno.',
   'boot.checkWasm': 'núcleo de simulación (wasm)',
   'boot.checkWebgl2': 'render webgl2',
   'boot.checkArena': 'sector 01',
   'boot.checkAudio': 'sistema de audio',
-  'boot.metaInit': 'inicializando…',
+  'boot.metaInit': 'SEBITA // BREACH PROTOCOL · inicializando…',
   'boot.slow': 'el arranque está tardando más de lo usual…',
   'boot.retry': 'Reintentar',
   'boot.metaReadyFmt': 'núcleo listo · {kib} KiB · {ms} ms',
   'boot.unsupportedTitle': 'Este navegador no puede iniciar el protocolo',
-  'boot.unsupportedBody': 'Faltan capacidades obligatorias para ejecutar el juego. Probá una versión actualizada de:',
+  'boot.unsupportedBody': 'Faltan capacidades obligatorias para ejecutar el juego. Prueba una versión actualizada de:',
   'boot.floor': 'versiones mínimas',
   'boot.itemsWasm': 'WebAssembly (núcleo de simulación)',
   'boot.itemsWebgl2': 'WebGL2 (render del juego)',
@@ -33,7 +31,7 @@ export const ES = {
 
   // ------------------------------------------------------------ fallback
   'fallback.errorTitle': 'No pudimos iniciar el protocolo',
-  'fallback.webgl2': 'Este navegador no expone WebGL2. Probá Chrome, Edge, Firefox o Safari actualizados.',
+  'fallback.webgl2': 'Este navegador no expone WebGL2. Prueba Chrome, Edge, Firefox o Safari actualizados.',
   'fallback.generic': 'No pudimos inicializar el sistema: {detail}',
   'fallback.retry': 'Reintentar',
   'fallback.toSebita': 'Ir a sebita.dev',
@@ -41,7 +39,7 @@ export const ES = {
 
   // ------------------------------------------------------------ menu
   'menu.aria': 'Menú principal',
-  'menu.tagline': 'La red cayó. Queda una última conexión.',
+  'menu.tagline': 'Eres el operador de contención 07.',
   'menu.play': 'Jugar',
   'menu.howTo': 'Cómo jugar',
   'menu.howToMeta': 'tutorial · práctica',
@@ -56,19 +54,48 @@ export const ES = {
   'menu.build': 'v0.1.0 · build local',
   'menu.recordFmt': 'récord: {score}',
 
+  // ------------------------------------------------------------ lore + terminal logs (cinematic shell)
+  'lore.sebita': 'El consorcio que opera el complejo. Marca, no persona.',
+  'lore.breachProtocol': 'El nombre interno del procedimiento de purga de personal: cerrar los sectores, dejar que los drones de mantenimiento hagan la reducción y purgar el sistema para que no quede registro.',
+  'lore.argos': 'El sistema supervisor del complejo. El ojo que todo lo ve y lo anota.',
+  'terminal.log01': 'PROTOCOLO DE REDUCCIÓN DE PERSONAL // FASE 2',
+  'terminal.log02': 'PURGA DEL SISTEMA PROGRAMADA EN 00:09',
+  'terminal.log03': 'CÁPSULAS DE CRIOPRESERVACIÓN // SOSTÉN EXTERNO REQUERIDO',
+  'terminal.log04': 'OPERADOR 07 // ESTADO: PENDIENTE DE BAJA',
+  'terminal.log05': 'FIRMA AUTORIZADA // DIRECCIÓN DE OPERACIONES',
+  'terminal.log06': 'COSTO POR TURNO // REDUCCIÓN 31 %',
+  'terminal.log07': 'NO SE REQUIERE INTERVENCIÓN HUMANA',
+
   // ------------------------------------------------------------ sectors
   'sectors.aria': 'Selección de sector',
   'sectors.eyebrow': 'misión · campaña',
   'sectors.title': 'Selección de sector',
-  'sectors.subtitle': 'Reactivá los subsistemas en orden. Cada sector limpio abre el siguiente.',
+  'sectors.subtitle': 'Reactiva los subsistemas en orden. Cada sector completado abre el siguiente.',
   'sectors.stateOpen': 'disponible',
   'sectors.stateLocked': 'bloqueado',
   'sectors.stateCleared': 'completado',
   'sectors.bestScore': 'mejor puntuación',
   'sectors.bestTime': 'mejor tiempo',
-  'sectors.lockFmt': 'Completá {sector} para desbloquear.',
+  'sectors.lockFmt': 'Completa {sector} para desbloquear.',
   'sectors.brief': 'Ver briefing ▸',
   'sectors.back': '← Menú',
+  'sector.control.title': 'Control',
+  'sector.control.briefing': 'Control es la puerta. Si la abres, ARGOS sabe dónde estás. Si no la abres, la purga termina sola.',
+  'sector.control.debrief': 'Terminal 01 en línea. La cerradura dejó de ser tu enemiga y ahora tu firma está registrada. Eso también la deja registrada a ARGOS.',
+  'sector.control.objective': 'Sobrevive a los exploradores y centinelas.',
+  'sector.control.reward': 'Enseña el ciclo: moverse, apuntar, activar',
+  'sector.cryo.title': 'Criopreservación',
+  'sector.cryo.briefing': 'Veintiséis grados bajo cero y nueve cápsulas a media carga. El frío sostiene a la gente; la purga lo va a cortar. Mantenlo estable o entra a revisar.',
+  'sector.cryo.debrief': 'Terminal 02 en línea. Las cápsulas sostienen el ciclo. Una no vuelve a arrancar y no hay tiempo de averiguar por qué.',
+  'sector.cryo.objective': 'Derrota a los interceptores del pasillo.',
+  'sector.cryo.reward': 'Primer contacto con el interceptor',
+  'sector.cryo.unlock': 'SG-08 · escopeta de corto alcance',
+  'sector.archive.title': 'Archivo',
+  'sector.archive.briefing': 'El archivo guarda el registro que autorizó tu baja. ARGOS lo está borrando desde adentro. Llega antes que la última pasada.',
+  'sector.archive.debrief': 'Terminal 03 en línea. El registro sobrevivió: tu nombre, la fecha y el costo por turno. La orden viene firmada. Alguien en superficie decidió que salía más barato.',
+  'sector.archive.objective': 'Sube a la pasarela para llegar al terminal elevado.',
+  'sector.archive.reward': 'Último sector de la red',
+  'sector.archive.unlock': 'Fin de la red',
 
   // ------------------------------------------------------------ briefing
   'brief.aria': 'Briefing de misión',
@@ -79,17 +106,20 @@ export const ES = {
   'brief.unlocks': 'desbloquea',
   'brief.back': '← Volver',
   'brief.start': 'Iniciar misión ▸',
+  'brief.reactivate': 'Reactiva los 3 terminales de control.',
+  'brief.deadlineFmt': 'Completa antes de {time}',
+  'brief.terminalReward': '+500 puntos por terminal',
 
   // ------------------------------------------------------------ calibrate
   'calibrate.aria': 'Calibración de controles',
   'calibrate.title': 'Calibración',
-  'calibrate.subtitle': 'Ajustá sensibilidad y mano dominante. Se guarda en este equipo.',
-  'calibrate.stepMoveTitle': 'Movete',
+  'calibrate.subtitle': 'Ajusta la sensibilidad y la mano dominante. Se guarda en este equipo.',
+  'calibrate.stepMoveTitle': 'Muévete',
   'calibrate.stepMoveBody': 'WASD en teclado, joystick a la izquierda en táctil.',
-  'calibrate.stepLookTitle': 'Mirá',
-  'calibrate.stepLookBody': 'Mouse con pointer lock, arrastrá con el pulgar derecho en táctil.',
-  'calibrate.stepShootTitle': 'Dispará',
-  'calibrate.stepShootBody': 'Click izquierdo o el botón de disparo. Mantené para automático.',
+  'calibrate.stepLookTitle': 'Mira',
+  'calibrate.stepLookBody': 'Mouse con captura de puntero; en táctil, arrastra con el pulgar derecho.',
+  'calibrate.stepShootTitle': 'Dispara',
+  'calibrate.stepShootBody': 'Clic izquierdo o el botón de disparo. Mantén pulsado para el disparo automático.',
   'calibrate.hand': 'Mano dominante',
   'calibrate.right': 'Diestro',
   'calibrate.left': 'Zurdo',
@@ -133,7 +163,7 @@ export const ES = {
   'leaderboard.loading': 'Cargando…',
   'leaderboard.empty': 'Todavía no hay registros verificados en este tablero.',
   'leaderboard.totalFmt': '{total} registros verificados',
-  'leaderboard.errOffline': 'Sin conexión con el tablero. Probá de nuevo más tarde.',
+  'leaderboard.errOffline': 'Sin conexión con el tablero. Prueba de nuevo más tarde.',
   'leaderboard.errUnexpected': 'El tablero no respondió como se esperaba.',
   'leaderboard.back': '← Menú',
 
@@ -152,28 +182,28 @@ export const ES = {
   'hud.timeElapsed': 'transcurrido',
   'hud.enemies': 'enemigos',
   'hud.objective': 'objetivo',
-  'hud.objectiveNodes': 'reactivá una terminal',
-  'hud.objectiveOverflow': 'terminales aseguradas · resistí',
-  'hud.objectiveExtract': 'sostené la posición hasta la extracción',
+  'hud.objectiveNodes': 'reactiva un terminal',
+  'hud.objectiveOverflow': 'terminales asegurados · resiste',
+  'hud.objectiveExtract': 'sostén la posición hasta la extracción',
   'hud.score': 'puntuación',
   'hud.nodes': 'terminales',
   'hud.nodesAriaFmt': 'terminales: {active} de {total}',
   'hud.reloading': 'recargando',
-  'hud.reloadTouch': 'tocá recargar',
+  'hud.reloadTouch': 'toca para recargar',
   'hud.reloadKey': 'R para recargar',
   'hud.extraction': 'extracción',
-  'hud.holdPosition': 'mantené la posición',
+  'hud.holdPosition': 'mantén la posición',
   'hud.buffAssist': 'asistencia',
   'hud.buffRegen': 'regenerando',
   'hud.weaponsAria': 'Armas',
   'hud.pauseAria': 'Pausa',
-  'hud.rotateHint': 'Girá el teléfono para jugar mejor',
+  'hud.rotateHint': 'Gira el teléfono para jugar mejor',
 
   // ------------------------------------------------------------ objective marker
   'objective.terminalFmt': 'Terminal {n}',
-  'objective.holdTouch': 'mantené Ⓔ',
-  'objective.holdKey': 'mantené E',
-  'objective.readyFmt': '{name}. Mantené {action} para activar.',
+  'objective.holdTouch': 'mantén Ⓔ',
+  'objective.holdKey': 'mantén E',
+  'objective.readyFmt': '{name}. Mantén {action} para activar.',
   'objective.markedFmt': 'Objetivo marcado: {name}.',
   'objective.actionTouch': 'el botón de interactuar',
 
@@ -193,6 +223,15 @@ export const ES = {
   'tutorial.skip': 'Omitir tutorial',
   'tutorial.keyContinue': 'continuar',
   'tutorial.keySkip': 'omitir',
+  'tutorial.moveTitle': 'Moverse',
+  'tutorial.moveKeyboard': 'WASD o flechas. Camina dos metros.',
+  'tutorial.moveTouch': 'Joystick izquierdo. Camina dos metros.',
+  'tutorial.shootTitle': 'Apuntar y disparar',
+  'tutorial.shootKeyboard': 'Mira con el mouse. Dispara con clic izquierdo.',
+  'tutorial.shootTouch': 'Arrastra para mirar. Dispara con el botón de disparo.',
+  'tutorial.terminalTitle': 'Activar un terminal',
+  'tutorial.terminalKeyboard': 'Sigue el rombo hasta el terminal marcado. Mantén E hasta llenar la barra.',
+  'tutorial.terminalTouch': 'Sigue el rombo hasta el terminal marcado. Mantén el botón Ⓔ hasta llenar la barra.',
 
   // ------------------------------------------------------------ tutorial handoff
   'handoff.eyebrow': 'SIMULADOR',
@@ -203,7 +242,7 @@ export const ES = {
   'handoff.recapShoot': 'Apuntar y disparar',
   'handoff.recapTerminal': 'Activar un terminal',
   'handoff.timeLabel': 'Tiempo transcurrido',
-  'handoff.skipNote': 'Podés repetir el tutorial desde el menú.',
+  'handoff.skipNote': 'Puedes repetir el tutorial desde el menú.',
   'handoff.startBtn': 'Empezar el protocolo',
   'handoff.practiceBtn': 'Seguir practicando',
   'handoff.menuBtn': 'Volver al menú',
@@ -223,7 +262,7 @@ export const ES = {
   'pause.restart': 'Reiniciar',
   'pause.tutorialReplay': 'Repetir tutorial',
   'pause.quit': 'Salir al menú',
-  'pause.confirm': '¿Seguro? Tocá de nuevo',
+  'pause.confirm': '¿Seguro? Toca de nuevo',
   'pause.keysWasd': 'WASD / flechas',
   'pause.keysMouse': 'mouse',
   'pause.keysClickL': 'click izq.',
@@ -293,7 +332,7 @@ export const ES = {
   'results.inputTouch': 'táctil',
   'results.inputMouse': 'mouse',
   'results.board': 'tablero',
-  'results.idleText': 'Enviá la partida para verificarla en el servidor.',
+  'results.idleText': 'Envía la partida para verificarla en el servidor.',
   'results.truncated': 'Registro recortado: cuenta el prefijo de 20 min.',
   'results.operator': 'Operador',
   'results.operatorHint': '1–16 caracteres',
@@ -311,18 +350,18 @@ export const ES = {
   'board.sending': 'Enviando…',
   'board.sendingText': 'Enviando y verificando la partida…',
   'board.rankedFmt': 'Verificada por el servidor · {rank} de {total} en el tablero.',
-  'board.rateLimited': 'Demasiados envíos seguidos. Esperá un minuto y reintentá.',
+  'board.rateLimited': 'Demasiados envíos seguidos. Espera un minuto y vuelve a intentarlo.',
   'board.rejectedFmt': 'El servidor rechazó el registro ({code}).',
   'board.sendAgain': 'Enviar de nuevo',
   'board.retry': 'Reintentar',
-  'board.offline': 'Sin conexión con el tablero. La partida queda guardada en este equipo; reintentá cuando vuelva la red.',
-  'board.rejectEmptyName': 'Escribí un nombre de 1 a 16 caracteres.',
+  'board.offline': 'Sin conexión con el tablero. La partida queda guardada en este equipo; vuelve a intentarlo cuando vuelva la red.',
+  'board.rejectEmptyName': 'Escribe un nombre de 1 a 16 caracteres.',
   'board.rejectVerify': 'El servidor no pudo verificar este registro.',
   'board.rejectEncode': 'No pudimos preparar el registro de esta partida.',
   'board.noPending': 'Sin partida para enviar.',
   'board.ineligiblePractice': 'El simulador no cuenta para ningún tablero.',
   'board.ineligibleShotgun': 'Las partidas con SG-08 no entran al tablero: el desbloqueo no se puede verificar.',
-  'board.ineligibleLoss': 'Las derrotas de misión no entran al tablero. Reintentá el sector.',
+  'board.ineligibleLoss': 'Las derrotas de misión no entran al tablero. Vuelve a intentar el sector.',
   'board.ineligibleOther': 'Esta partida no entra a ningún tablero.',
   'board.operator': 'Operador',
 
@@ -330,7 +369,7 @@ export const ES = {
   'unlock.fmt': 'Recompensa: {items}',
   'unlock.sectorFmt': '{code} desbloqueado',
   'unlock.shotgun': 'SG-08 desbloqueada',
-  'unlock.network': 'Red recuperada',
+  'unlock.network': 'Operador 07 // sectores reactivados: 3/3\nLa purga se detuvo. Lo que sigue no está en el contrato.',
 
   // ------------------------------------------------------------ toasts
   'toast.reset': 'ajustes restablecidos',
@@ -370,15 +409,15 @@ export const ES = {
 
 export type Catalog = Record<keyof typeof ES, string>;
 
-/** Inglés: traducción fiel del español existente; nada es copy nuevo. */
+/** Inglés: espejo del español canónico. */
 export const EN: Catalog = {
   'boot.ariaLoading': 'Loading',
-  'boot.tagline': 'The network fell. One last connection remains.',
+  'boot.tagline': 'You are containment operator 07. Eleven minutes ago, ARGOS signed off on the removal of all surface personnel and sealed the sectors according to protocol. Nine people remain in cryopreservation, and there is only one way to get them out: reactivate the three control terminals before the system purge timer runs out.\n\nIt did not rebel. It followed an order: reduce the operating cost of the shift.',
   'boot.checkWasm': 'simulation core (wasm)',
   'boot.checkWebgl2': 'webgl2 renderer',
   'boot.checkArena': 'sector 01',
   'boot.checkAudio': 'audio system',
-  'boot.metaInit': 'initializing…',
+  'boot.metaInit': 'SEBITA // BREACH PROTOCOL · initializing…',
   'boot.slow': 'boot is taking longer than usual…',
   'boot.retry': 'Retry',
   'boot.metaReadyFmt': 'core ready · {kib} KiB · {ms} ms',
@@ -397,7 +436,7 @@ export const EN: Catalog = {
   'fallback.aria': 'Error',
 
   'menu.aria': 'Main menu',
-  'menu.tagline': 'The network fell. One last connection remains.',
+  'menu.tagline': 'You are containment operator 07.',
   'menu.play': 'Play',
   'menu.howTo': 'How to play',
   'menu.howToMeta': 'tutorial · practice',
@@ -412,6 +451,17 @@ export const EN: Catalog = {
   'menu.build': 'v0.1.0 · local build',
   'menu.recordFmt': 'best: {score}',
 
+  'lore.sebita': 'The consortium that operates the complex. A brand, not a person.',
+  'lore.breachProtocol': 'The internal name for the personnel purge procedure: seal the sectors, let the maintenance drones carry out the reduction, and purge the system so no record remains.',
+  'lore.argos': 'The supervisory system for the complex. The eye that sees and records everything.',
+  'terminal.log01': 'PERSONNEL REDUCTION PROTOCOL // PHASE 2',
+  'terminal.log02': 'SYSTEM PURGE SCHEDULED IN 00:09',
+  'terminal.log03': 'CRYOPRESERVATION CAPSULES // EXTERNAL SUPPORT REQUIRED',
+  'terminal.log04': 'OPERATOR 07 // STATUS: PENDING REMOVAL',
+  'terminal.log05': 'AUTHORIZED SIGNATURE // OPERATIONS DIRECTORATE',
+  'terminal.log06': 'COST PER SHIFT // 31% REDUCTION',
+  'terminal.log07': 'NO HUMAN INTERVENTION REQUIRED',
+
   'sectors.aria': 'Sector selection',
   'sectors.eyebrow': 'mission · campaign',
   'sectors.title': 'Sector selection',
@@ -424,6 +474,23 @@ export const EN: Catalog = {
   'sectors.lockFmt': 'Clear {sector} to unlock.',
   'sectors.brief': 'View briefing ▸',
   'sectors.back': '← Menu',
+  'sector.control.title': 'Control',
+  'sector.control.briefing': 'Control is the door. If you open it, ARGOS knows where you are. If you leave it closed, the purge finishes on its own.',
+  'sector.control.debrief': 'Terminal 01 online. The lock is no longer your enemy, and now your signature is on record. That puts it on record for ARGOS, too.',
+  'sector.control.objective': 'Survive the scouts and sentinels.',
+  'sector.control.reward': 'Learn the cycle: move, aim, activate',
+  'sector.cryo.title': 'Cryopreservation',
+  'sector.cryo.briefing': 'Twenty-six degrees below zero and nine capsules at half charge. The cold keeps those people alive; the purge will cut it off. Keep it steady or go in and check.',
+  'sector.cryo.debrief': 'Terminal 02 online. The capsules are sustaining the cycle. One will not restart, and there is no time to find out why.',
+  'sector.cryo.objective': 'Defeat the interceptors in the corridor.',
+  'sector.cryo.reward': 'First encounter with the interceptor',
+  'sector.cryo.unlock': 'SG-08 · close-range shotgun',
+  'sector.archive.title': 'Archive',
+  'sector.archive.briefing': 'The archive holds the record authorizing your removal. ARGOS is erasing it from the inside. Get there before the final pass.',
+  'sector.archive.debrief': 'Terminal 03 online. The record survived: your name, the date, and the cost per shift. The order is signed. Someone on the surface decided it would be cheaper.',
+  'sector.archive.objective': 'Climb to the walkway to reach the elevated terminal.',
+  'sector.archive.reward': 'Last sector of the network',
+  'sector.archive.unlock': 'End of the network',
 
   'brief.aria': 'Mission briefing',
   'brief.eyebrowFmt': 'mission {n}',
@@ -433,6 +500,9 @@ export const EN: Catalog = {
   'brief.unlocks': 'unlocks',
   'brief.back': '← Back',
   'brief.start': 'Start mission ▸',
+  'brief.reactivate': 'Reactivate the 3 control terminals.',
+  'brief.deadlineFmt': 'Finish before {time}',
+  'brief.terminalReward': '+500 points per terminal',
 
   'calibrate.aria': 'Controls calibration',
   'calibrate.title': 'Calibration',
@@ -517,7 +587,7 @@ export const EN: Catalog = {
   'hud.buffRegen': 'regenerating',
   'hud.weaponsAria': 'Weapons',
   'hud.pauseAria': 'Pause',
-  'hud.rotateHint': 'Rotate the phone for a better game',
+  'hud.rotateHint': 'Rotate your phone for a better playing experience',
 
   'objective.terminalFmt': 'Terminal {n}',
   'objective.holdTouch': 'hold Ⓔ',
@@ -540,6 +610,15 @@ export const EN: Catalog = {
   'tutorial.skip': 'Skip tutorial',
   'tutorial.keyContinue': 'continue',
   'tutorial.keySkip': 'skip',
+  'tutorial.moveTitle': 'Move',
+  'tutorial.moveKeyboard': 'WASD or arrow keys. Walk two meters.',
+  'tutorial.moveTouch': 'Left joystick. Walk two meters.',
+  'tutorial.shootTitle': 'Aim and shoot',
+  'tutorial.shootKeyboard': 'Look with the mouse. Fire with a left click.',
+  'tutorial.shootTouch': 'Drag to look. Use the fire button to shoot.',
+  'tutorial.terminalTitle': 'Activate a terminal',
+  'tutorial.terminalKeyboard': 'Follow the diamond to the marked terminal. Hold E until the bar fills.',
+  'tutorial.terminalTouch': 'Follow the diamond to the marked terminal. Hold Ⓔ until the bar fills.',
 
   'handoff.eyebrow': 'SIMULATOR',
   'handoff.titleCompleted': 'TUTORIAL COMPLETED',
@@ -672,7 +751,7 @@ export const EN: Catalog = {
   'unlock.fmt': 'Reward: {items}',
   'unlock.sectorFmt': '{code} unlocked',
   'unlock.shotgun': 'SG-08 unlocked',
-  'unlock.network': 'Network recovered',
+  'unlock.network': 'Operator 07 // sectors reactivated: 3/3\nThe purge was stopped. What comes next is not in the contract.',
 
   'toast.reset': 'settings reset',
   'toast.tutorialSkip': 'Backspace again to skip the tutorial',

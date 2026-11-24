@@ -1,29 +1,20 @@
+import { t } from '../i18n/runtime';
+
 export type TutorialDevice = 'keyboard' | 'touch';
 
+function tutorialStep<Id extends 'move' | 'shoot' | 'terminal'>(id: Id) {
+  return {
+    id,
+    get title() { return t(`tutorial.${id}Title`); },
+    body: {
+      get keyboard() { return t(`tutorial.${id}Keyboard`); },
+      get touch() { return t(`tutorial.${id}Touch`); },
+    },
+  };
+}
+
 /** Tres acciones del Simulador, en orden: movimiento, disparo, terminal. El texto depende del dispositivo. */
-export const TUTORIAL_STEPS = [
-  {
-    id: 'move',
-    title: 'Moverse',
-    body: { keyboard: 'WASD o flechas. Caminá dos metros.', touch: 'Joystick izquierdo. Caminá dos metros.' },
-  },
-  {
-    id: 'shoot',
-    title: 'Apuntar y disparar',
-    body: {
-      keyboard: 'Mirá con el mouse. Dispará con clic izquierdo.',
-      touch: 'Arrastrá para mirar. Dispará con el botón de fuego.',
-    },
-  },
-  {
-    id: 'terminal',
-    title: 'Activar terminal',
-    body: {
-      keyboard: 'Seguí el rombo hasta la terminal marcada. Mantené E hasta llenar la barra.',
-      touch: 'Seguí el rombo hasta la terminal marcada. Mantené el botón Ⓔ hasta llenar la barra.',
-    },
-  },
-] as const;
+export const TUTORIAL_STEPS = [tutorialStep('move'), tutorialStep('shoot'), tutorialStep('terminal')] as const;
 
 export function tutorialBody(step: number, device: TutorialDevice): string {
   return TUTORIAL_STEPS[step]?.body[device] ?? '';

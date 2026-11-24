@@ -181,8 +181,8 @@ describe('D4 · match length — owner: src/core/constants.ts', () => {
       import('../../src/core/sectors'),
       import('../../src/core/constants'),
     ]);
-    const expected = `Completá antes de ${formatMatchClock(MATCH_SECONDS)}`;
-    for (const sector of SECTORS as readonly { objectives: readonly string[] }[]) {
+    const expected = `Completa antes de ${formatMatchClock(MATCH_SECONDS)}`;
+    for (const sector of SECTORS) {
       expect(sector.objectives[sector.objectives.length - 1]).toBe(expected);
     }
   });
