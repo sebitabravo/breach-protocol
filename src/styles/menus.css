@@ -117,6 +117,24 @@
 }
 
 /* ============================ menu ============================ */
+#app {
+  --menu-rail-max: 336px;
+}
+
+/* Keep contrast through the right-aligned nav metadata, then clear the card gutter. */
+@media (min-width: 761px) {
+  #app[data-screen="menu"] .gl-vignette::before {
+    --rail-end: calc(var(--safe-l) + var(--dist-3) + var(--menu-rail-max));
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right,
+      rgb(0 0 0 / 94%),
+      rgb(0 0 0 / 82%) var(--rail-end),
+      transparent calc(var(--rail-end) + var(--dist-2)));
+  }
+}
+
 #screen-menu {
   --menu-base: #080f14;
 }
@@ -128,7 +146,7 @@
 
 #app:is([data-screen="shell"], [data-screen="menu"]) #screen-menu {
   display: grid;
-  grid-template-columns: minmax(310px, 336px) minmax(0, 1fr);
+  grid-template-columns: minmax(310px, var(--menu-rail-max)) minmax(0, 1fr);
   grid-template-rows: minmax(min-content, 1fr) auto;
   align-items: center;
   gap: var(--dist-3);

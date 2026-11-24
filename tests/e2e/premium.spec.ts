@@ -334,8 +334,67 @@ function hasArenaBackdrop(metrics: Awaited<ReturnType<typeof sampleMenuBackdrop>
   return metrics.samples >= 10_000 && metrics.awayFromBase >= 0.25 && metrics.spread >= 12;
 }
 
+async function measureNavContrast(page: Page, whiteBackdrop = false) {
+  const labels = await page.locator('#screen-menu .navitem__meta').evaluateAll((nodes) => nodes.map((node) => {
+    const { left, top, right, bottom } = node.getBoundingClientRect();
+    return { text: node.textContent?.trim(), color: getComputedStyle(node).color, left, top, right, bottom };
+  }));
+  // Hide only the ink, keeping layout and all compositing layers. For the stress
+  // sample, replace the scene at its own layer with the brightest possible input.
+  const png = await page.screenshot({
+    scale: 'css',
+    style: `#screen-menu .navitem__meta { visibility: hidden; }
+      ${whiteBackdrop ? '#app { background: white; } #gl { visibility: hidden; }' : ''}`,
+  });
+  return page.evaluate(async ({ url, labels }) => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true })!;
+    ctx.drawImage(image, 0, 0);
+    const linear = Array.from({ length: 256 }, (_, value) => {
+      const s = value / 255;
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    const luminance = (r: number, g: number, b: number) => 0.2126 * linear[r] + 0.7152 * linear[g] + 0.0722 * linear[b];
+    return labels.map(({ text, color, left, top, right, bottom }) => {
+      const x = Math.floor(left), y = Math.floor(top);
+      const pixels = ctx.getImageData(x, y, Math.ceil(right) - x, Math.ceil(bottom) - y).data;
+      // Read the computed foreground through the same sRGB pixel path.
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+      const foreground = luminance(r, g, b);
+      let minimum = Infinity;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const background = luminance(pixels[i], pixels[i + 1], pixels[i + 2]);
+        minimum = Math.min(minimum, (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05));
+      }
+      return { text, minimum };
+    });
+  }, { url: `data:image/png;base64,${png.toString('base64')}`, labels });
+}
+
 test.describe('landing shell', () => {
   test.use({ viewport: { width: 1280, height: 720 } });
+
+  test('every secondary navigation label meets WCAG contrast over the arena', async ({ page }) => {
+    await setup(page);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    for (const whiteBackdrop of [false, true]) {
+      const source = whiteBackdrop ? 'white backdrop stress test' : 'live arena';
+      const ratios = await measureNavContrast(page, whiteBackdrop);
+      console.log(`[nav contrast · ${source}] ${ratios.map(({ text, minimum }) => `${text}: ${minimum.toFixed(3)}:1`).join(' | ')}`);
+      expect(ratios).toHaveLength(3);
+      for (const { text, minimum } of ratios) {
+        expect.soft(minimum, `${source}: ${text} must meet WCAG AA at every background pixel`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
 
   test('the composited arena survives successive menu frames outside the cards', async ({ page }) => {
     await setup(page);
