@@ -119,6 +119,10 @@
 /* ============================ menu ============================ */
 #screen-menu {
   --menu-base: #080f14;
+}
+
+/* Only the cold shell needs a full-screen fill; the ready menu reveals the arena. */
+#app[data-screen="shell"] #screen-menu {
   background: var(--menu-base);
 }
 
@@ -140,9 +144,17 @@
 
 .menu__wordmark {
   display: grid;
-  gap: 4px;
-  font-size: var(--fs-h3);
+  gap: var(--dist);
   margin: 0;
+}
+
+.menu__wordmark-kicker {
+  display: flex;
+  align-items: baseline;
+  gap: var(--dist);
+  color: var(--muted);
+  font: 500 var(--fs-caption)/var(--lh-caption) var(--mono);
+  letter-spacing: 0.16em;
 }
 
 .menu__wordmark-title {
@@ -1240,6 +1252,19 @@
 @media (max-width: 480px) {
   .tutorial-handoff-actions {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Give the three-column composition more room without adding empty grid tracks. */
+@media (min-width: 1081px) and (min-height: 600px) {
+  .menu__art > .panel__head {
+    padding-block: var(--dist-2);
+  }
+
+  .menu__sector,
+  .menu__transcript,
+  .menu__survey > div {
+    padding-block: var(--dist-3);
   }
 }
 

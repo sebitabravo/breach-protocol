@@ -291,10 +291,65 @@ async function measurePalette(page: Page, probes: PaletteProbe[], scanLanding = 
   }, { tokens: PALETTE_TOKENS, probes, scanLanding });
 }
 
+async function sampleMenuBackdrop(page: Page, coverCanvas = false) {
+  const occupied = await page.locator('#screen-menu :is(.menu__nav, .menu__art, .menu__status, .menufoot)').evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().toJSON() as { left: number; right: number; top: number; bottom: number }));
+  const png = await page.screenshot({
+    scale: 'css',
+    // Negative control: cover the canvas and vignette, without changing or hiding any menu element.
+    style: coverCanvas ? '#app::before { content: ""; position: absolute; inset: 0; z-index: 1; background: #080f14; }' : undefined,
+  });
+  return page.evaluate(async ({ url, occupied }) => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = innerWidth;
+    canvas.height = innerHeight;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const levels: number[] = [];
+    let awayFromBase = 0;
+    for (let y = 8; y < canvas.height - 8; y += 4) {
+      for (let x = 8; x < canvas.width - 8; x += 4) {
+        if (occupied.some(({ left, right, top, bottom }) => x >= left - 4 && x <= right + 4 && y >= top - 4 && y <= bottom + 4)) continue;
+        const offset = 4 * (y * canvas.width + x);
+        const [r, g, b] = pixels.subarray(offset, offset + 3);
+        if (Math.max(Math.abs(r - 8), Math.abs(g - 15), Math.abs(b - 20)) >= 12) awayFromBase++;
+        levels.push((r * 54 + g * 183 + b * 19) / 256);
+      }
+    }
+    levels.sort((a, b) => a - b);
+    return {
+      samples: levels.length,
+      awayFromBase: awayFromBase / levels.length,
+      spread: levels[Math.floor(levels.length * 0.90)] - levels[Math.floor(levels.length * 0.10)],
+    };
+  }, { url: `data:image/png;base64,${png.toString('base64')}`, occupied });
+}
+
+function hasArenaBackdrop(metrics: Awaited<ReturnType<typeof sampleMenuBackdrop>>) {
+  // Require actual image contrast as well as a meaningful departure from the cold-shell base.
+  return metrics.samples >= 10_000 && metrics.awayFromBase >= 0.25 && metrics.spread >= 12;
+}
+
 test.describe('landing shell', () => {
   test.use({ viewport: { width: 1280, height: 720 } });
 
-  test('the sector card is filled, framed, and keeps the title on two intentional lines', async ({ page }) => {
+  test('the composited arena survives successive menu frames outside the cards', async ({ page }) => {
+    await setup(page);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const live = await sampleMenuBackdrop(page);
+    const covered = await sampleMenuBackdrop(page, true);
+    const later = await sampleMenuBackdrop(page);
+    expect.soft(hasArenaBackdrop(live), `initial steady-state backdrop: ${JSON.stringify(live)}`).toBe(true);
+    expect.soft(hasArenaBackdrop(covered), `covered canvas must fail the same check: ${JSON.stringify(covered)}`).toBe(false);
+    expect.soft(hasArenaBackdrop(later), `later steady-state backdrop: ${JSON.stringify(later)}`).toBe(true);
+    await screenIs(page, 'menu');
+  });
+
+  test('the sector card is filled, framed, vertically balanced and has a composed wordmark', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await seedStorage(page, { tutorialSeen: true });
     await page.goto('/');
@@ -327,10 +382,29 @@ test.describe('landing shell', () => {
     });
     expect.soft(layout.filled, 'header, numeral, briefing copy and survey occupy at least 75% of the card height').toBeGreaterThanOrEqual(0.75);
     expect.soft(layout).toMatchObject({ inside: true, clippingParents: [], number: '01' });
+    const bottomBand = await card.evaluate((el) => document.querySelector('.menufoot')!.getBoundingClientRect().top - el.getBoundingClientRect().bottom);
+    expect.soft(bottomBand, '1280×720: no more than 144px between the card and footer').toBeLessThanOrEqual(144);
     const briefing = card.locator('#menu-briefing');
     await expect.soft(briefing).toBeVisible({ timeout: 1_500 });
     await expect.soft(briefing).toHaveText(/\S/, { timeout: 1_500 });
     await expect.soft(card.locator('.menu__survey dd')).toHaveText(['3', '4', '3:00', 'SECTOR_01'], { timeout: 1_500 });
+    const wordmark = page.locator('#screen-menu h1');
+    await expect.soft(wordmark).toHaveAccessibleName('SEBITA BREACH PROTOCOL', { timeout: 1_500 });
+    expect.soft(await wordmark.evaluate((el) => {
+      const slashes = el.querySelector('.wordmark__slash')!;
+      const kicker = slashes.parentElement!;
+      const brandLine = document.createRange();
+      brandLine.setStartAfter(slashes);
+      brandLine.setEnd(kicker, kicker.childNodes.length);
+      const rule = slashes.getBoundingClientRect();
+      const brand = brandLine.getBoundingClientRect();
+      const style = getComputedStyle(kicker);
+      return {
+        brand: brandLine.toString().trim(),
+        isSmallMono: style.fontSize === style.getPropertyValue('--fs-caption').trim() && style.fontFamily.startsWith('"Geist Mono"'),
+        slashesLeadBrand: rule.right <= brand.left && rule.top < brand.bottom && brand.top < rule.bottom,
+      };
+    })).toEqual({ brand: 'SEBITA', isSmallMono: true, slashesLeadBrand: true });
     const title = page.locator('.menu__wordmark-title');
     await expect.soft(title).toHaveText('BREACH PROTOCOL', { timeout: 1_500 });
     if (await title.count()) {
@@ -431,6 +505,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]
     const errors = await setup(page);
     if (width === 1280) await shot(page, 'menu');
     await withinViewport(page, '#screen-menu', 'button, .menu__wordmark');
+    await withinViewport(page, '#screen-menu', '.menu__art, .menu__status, .menufoot');
     if (width === 1280) await touchHowTo(page);
     else {
       await page.locator('#screen-menu [data-goto="about"]').tap();
