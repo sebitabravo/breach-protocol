@@ -2,9 +2,9 @@
  * Keyboard + mouse + multitouch normaliser.
  *
  * The simulation only ever sees a neutral `Float32Array` for one tick, so it
- * cannot depend on the DOM. Every touch control owns its own `pointerId` with
- * pointer capture, which is what makes "move + aim + fire" work with three
- * fingers at once instead of dropping the previous gesture.
+ * cannot depend on the DOM. Continuous touch input owns its own `pointerId`
+ * with pointer capture, so move, aim and fire can coexist. One-shot buttons
+ * activate on a matching pointer release, or a non-pointer button click.
  */
 import { I, INPUT_LEN } from '../wasm/protocol';
 import type { Settings } from '../core/settings';
@@ -27,6 +27,13 @@ export interface InputHooks {
   unlockedWeapons(): readonly number[];
 }
 
+/** Deflexión del stick (0..1) a partir de la cual se corre: no depende de la simulación, solo se registra en el input. */
+export const STICK_SPRINT_THRESHOLD = 0.9;
+
+export function stickSprints(x: number, y: number): boolean {
+  return Math.hypot(x, y) > STICK_SPRINT_THRESHOLD;
+}
+
 /** Siguiente arma desbloqueada en orden de ids; si la actual está bloqueada, vuelve a la primera. */
 export function nextWeapon(current: number, unlocked: readonly number[]): number {
   if (unlocked.length === 0) return 0;
@@ -35,6 +42,8 @@ export function nextWeapon(current: number, unlocked: readonly number[]): number
 }
 
 type PointerKind = 'stick' | 'look';
+type ClosestTarget = EventTarget & { closest?: (selector: string) => Element | null };
+const TAP_BUTTONS = 'button[data-touch="jump"], button[data-touch="reload"], button[data-touch="switch"], button[data-touch="pause"]';
 
 interface TrackedPointer {
   kind: PointerKind;
@@ -61,6 +70,7 @@ export class InputManager {
   private stickX = 0;
   private stickY = 0;
   private pointers = new Map<number, TrackedPointer>();
+  private tapPointers = new Map<number, HTMLButtonElement>();
 
   private frameLookX = 0;
   private frameLookY = 0;
@@ -107,7 +117,9 @@ export class InputManager {
     this.canvas.addEventListener('contextmenu', this.preventDefault);
     this.canvas.addEventListener('mousemove', this.onMouseMove);
     window.addEventListener('pointermove', this.onWindowPointerMove, { passive: true });
-    document.getElementById('touch-layer')?.addEventListener('pointerdown', this.onTouchLayerDown);
+    const touchLayer = document.getElementById('touch-layer');
+    touchLayer?.addEventListener('pointerdown', this.onTouchLayerDown);
+    touchLayer?.addEventListener('click', this.onTouchLayerClick);
     window.addEventListener('pointerup', this.onWindowPointerUp);
     window.addEventListener('pointercancel', this.onWindowPointerUp);
     this.stick?.addEventListener('pointerdown', this.onStickDown);
@@ -129,7 +141,9 @@ export class InputManager {
     this.canvas.removeEventListener('contextmenu', this.preventDefault);
     this.canvas.removeEventListener('mousemove', this.onMouseMove);
     window.removeEventListener('pointermove', this.onWindowPointerMove);
-    document.getElementById('touch-layer')?.removeEventListener('pointerdown', this.onTouchLayerDown);
+    const touchLayer = document.getElementById('touch-layer');
+    touchLayer?.removeEventListener('pointerdown', this.onTouchLayerDown);
+    touchLayer?.removeEventListener('click', this.onTouchLayerClick);
     window.removeEventListener('pointerup', this.onWindowPointerUp);
     window.removeEventListener('pointercancel', this.onWindowPointerUp);
     this.stick?.removeEventListener('pointerdown', this.onStickDown);
@@ -137,6 +151,7 @@ export class InputManager {
     this.stick?.removeEventListener('pointerup', this.onStickUp);
     this.stick?.removeEventListener('pointercancel', this.onStickUp);
     this.stick?.removeEventListener('lostpointercapture', this.onStickUp);
+    this.tapPointers.clear();
   }
 
   // --------------------------------------------------------------- frame api
@@ -188,7 +203,8 @@ export class InputManager {
     target[I.jump] = first && this.frameJumpPressed ? 1 : 0;
     target[I.interact] = this.kb.has('KeyE') || this.touchInteract ? 1 : 0;
     target[I.reload] = first && this.frameReloadPressed ? 1 : 0;
-    target[I.run] = this.kb.has('ShiftLeft') || this.kb.has('ShiftRight') ? 1 : 0;
+    target[I.run] =
+      this.kb.has('ShiftLeft') || this.kb.has('ShiftRight') || stickSprints(this.stickX, this.stickY) ? 1 : 0;
     target[I.switch] = first ? this.frameSwitch : 0;
     target[I.ads] = this.adsHeld ? 1 : 0;
   }
@@ -197,6 +213,7 @@ export class InputManager {
   reset(): void {
     this.kb.clear();
     this.pointers.clear();
+    this.tapPointers.clear();
     this.lookX = 0;
     this.lookY = 0;
     this.fireHeld = false;
@@ -260,7 +277,10 @@ export class InputManager {
     if (shouldPreventDefault(code, { playing: this.hooks.isPlaying(), formTarget })) {
       event.preventDefault();
     }
-    this.kb.keyDown(code, event.repeat);
+    // Space on a focused one-shot button belongs to its native click, not the
+    // arena's Space-to-jump shortcut as well.
+    if (code === 'Space' && formTarget && target?.closest?.(TAP_BUTTONS)) return;
+    this.kb.keyDown(code, event.repeat, this.hooks.isPlaying());
   };
 
   private onKeyUp = (event: KeyboardEvent): void => {
@@ -312,6 +332,8 @@ export class InputManager {
       if (event.button === 0) {
         this.fireHeld = true;
         this.firePressed = true;
+      } else if (event.button === 2) {
+        this.adsHeld = true;
       }
       if (!this.pointerLocked) {
         void this.requestPointerLock();
@@ -365,6 +387,19 @@ export class InputManager {
 
   private onWindowPointerUp = (event: PointerEvent): void => {
     if (event.pointerType === 'mouse' && event.button === 0) this.fireHeld = false;
+    if (event.pointerType === 'mouse' && event.button === 2) this.adsHeld = false;
+    const button = this.tapPointers.get(event.pointerId);
+    if (button) {
+      this.tapPointers.delete(event.pointerId);
+      // Implicit touch capture can retarget pointerup after a drag. Check the
+      // physical release point rather than the event target.
+      if (event.type === 'pointerup' && this.hooks.isPlaying() && !button.disabled &&
+          button.contains(document.elementFromPoint(event.clientX, event.clientY))) {
+        if (event.pointerType === 'touch' && document.activeElement === button) button.blur();
+        this.activateTapButton(button);
+      }
+      return;
+    }
     const tracked = this.pointers.get(event.pointerId);
     if (!tracked) return;
     if (tracked.kind === 'stick') {
@@ -375,11 +410,12 @@ export class InputManager {
   };
 
   private onTouchLayerDown = (event: PointerEvent): void => {
-    const target = event.target as HTMLElement | null;
-    if (!target) return;
+    const target = event.target as ClosestTarget | null;
+    if (typeof target?.closest !== 'function' || target.closest('#touch-stick')) return;
+    const control = target.closest('[data-touch]') as HTMLElement | null;
     // Look drags may start anywhere that is not a control, so the player never
     // has to find a "dead zone" to turn the camera.
-    if (!target.closest('[data-touch]') && !target.closest('#touch-stick')) {
+    if (!control) {
       this.markTouch(event);
       this.canvas.setPointerCapture?.(event.pointerId);
       this.pointers.set(event.pointerId, {
@@ -392,11 +428,17 @@ export class InputManager {
       return;
     }
 
-    const control = target.closest<HTMLElement>('[data-touch]');
-    if (!control) return;
+    const kind = control.dataset.touch;
+    if (kind !== 'fire' && kind !== 'interact' && kind !== 'ads') {
+      const button = target.closest(TAP_BUTTONS) as HTMLButtonElement | null;
+      if (!button || button.disabled || event.button !== 0 || !this.hooks.isPlaying()) return;
+      // Don't leave touch activation focused for the next hardware keypress.
+      if (event.pointerType === 'touch') event.preventDefault();
+      this.tapPointers.set(event.pointerId, button);
+      return;
+    }
     event.preventDefault();
     this.markTouch(event);
-    const kind = control.dataset.touch;
     const release = (): void => {
       control.classList.remove('is-down');
       control.removeEventListener('pointerup', release);
@@ -412,25 +454,33 @@ export class InputManager {
     control.addEventListener('pointercancel', release);
     control.addEventListener('lostpointercapture', release);
 
-    switch (kind) {
-      case 'fire':
-        this.touchFire = true;
-        this.firePressed = true;
-        break;
+    if (kind === 'fire') {
+      this.touchFire = true;
+      this.firePressed = true;
+    } else if (kind === 'interact') this.touchInteract = true;
+    else this.adsHeld = true;
+  };
+
+  private onTouchLayerClick = (event: MouseEvent): void => {
+    // A physical pointer has already been handled on pointerup. Keep native
+    // Space/Enter and assistive activation, which have no pointer or click count.
+    if (event.detail !== 0 || (event as PointerEvent).pointerType || !this.hooks.isPlaying()) return;
+    const target = event.target as ClosestTarget | null;
+    if (typeof target?.closest !== 'function') return;
+    const button = target.closest(TAP_BUTTONS) as HTMLButtonElement | null;
+    if (button && !button.disabled) this.activateTapButton(button);
+  };
+
+  private activateTapButton(button: HTMLButtonElement): void {
+    switch (button.dataset.touch) {
       case 'jump':
         this.jumpPressed = true;
         break;
       case 'reload':
         this.reloadPressed = true;
         break;
-      case 'interact':
-        this.touchInteract = true;
-        break;
       case 'switch':
         this.switchTo = nextWeapon(this.hooks.getWeapon(), this.hooks.unlockedWeapons());
-        break;
-      case 'ads':
-        this.adsHeld = true;
         break;
       case 'pause':
         this.hooks.onPause();
@@ -438,7 +488,7 @@ export class InputManager {
       default:
         break;
     }
-  };
+  }
 
   /** Called on every window pointermove while a look pointer is active. */
   private onWindowPointerMove = (event: PointerEvent): void => {

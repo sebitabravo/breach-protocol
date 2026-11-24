@@ -36,7 +36,10 @@ async function setup(page: Page, quality: 'high' | 'medium', fallback = false): 
 }
 
 async function practice(page: Page): Promise<void> {
-  await page.locator('#screen-menu [data-action="practice"]').tap();
+  // P4: la práctica vive en "Cómo jugar" desde el menú.
+  await page.locator('#screen-menu [data-goto="about"]').tap();
+  await screenIs(page, 'about');
+  await page.locator('#screen-about [data-action="practice"]').tap();
   await screenIs(page, 'playing');
   await expect(page.locator('#hud-sector-code')).toHaveText('SIMULADOR');
   await expect(page.locator('#hud-mode')).toBeHidden();
@@ -75,8 +78,10 @@ async function frameBounds(page: Page, width: number, height: number): Promise<v
     expect(frame.t).toBeGreaterThan(height * 0.50);
     expect(frame.r).toBeLessThan(width * 0.95);
     expect(frame.b).toBeLessThan(height * 0.95);
-    expect(frame.span).toBeGreaterThanOrEqual(0.20);
-    expect(frame.span).toBeLessThanOrEqual(0.25);
+    // Apaisado: arma grande como en la maqueta (~26 % del ancho); vertical: 22 %.
+    const [minSpan, maxSpan] = width >= height ? [0.20, 0.28] : [0.20, 0.25];
+    expect(frame.span).toBeGreaterThanOrEqual(minSpan);
+    expect(frame.span).toBeLessThanOrEqual(maxSpan);
     expect(frame.boreInward).toBe(true);
   }
 }
@@ -109,7 +114,13 @@ async function wallPose(page: Page, ads: boolean) {
 }
 
 async function probeWeapon(page: Page) {
-  return page.evaluate(() => {
+  const low = await probeWeaponPreset(page, 'low');
+  const high = await probeWeaponPreset(page, 'high');
+  return { counts: [low.count, high.count], near: high.near, nearest: high.nearest, largestNdc: high.largestNdc };
+}
+
+async function probeWeaponPreset(page: Page, preset: 'low' | 'high') {
+  return page.evaluate((quality) => {
     // Resolve Three from the live scene rather than importing a second library into dist/.
     const { engine, renderer } = window.__BREACH__ as unknown as { engine: Engine; renderer: Renderer };
     const r = Reflect.get(renderer, 'renderer') as THREE.WebGLRenderer;
@@ -136,43 +147,38 @@ async function probeWeapon(page: Page) {
       return pixels;
     };
     const draw = () => Reflect.get(renderer, 'draw').call(renderer, r);
-    const previousQuality = renderer.preset.name;
-    const counts = [];
+    let silhouette = 0, missing = 0, withoutDepthClear = 0;
     try {
-      for (const quality of ['low', 'high'] as const) {
-        renderer.setQuality(quality);
-        draw();
-        const composed = read();
-        let occluded: Uint8Array | null = null;
-        if (quality === 'low') {
-          // Negative control: same pose, lens and world; only omit the depth reset.
-          const clearDepth = r.clearDepth;
-          r.clearDepth = () => {};
-          try { draw(); occluded = read(); } finally { r.clearDepth = clearDepth; }
-        }
-        const siblings = scene.children.filter((object) => object !== camera && object.visible);
-        for (const sibling of siblings) sibling.visible = false;
-        r.setRenderTarget(null);
-        r.clear();
-        r.render(scene, camera);
-        const isolated = read();
-        for (const sibling of siblings) sibling.visible = true;
-        // Test the whole rasterized reference silhouette (holes stay holes), not a bounding box.
-        const tagged = (pixels: Uint8Array, i: number) => pixels[i] > 150 && pixels[i + 2] > 150 && pixels[i + 1] < 130;
-        let silhouette = 0, missing = 0, withoutDepthClear = 0;
-        for (let i = 0; i < isolated.length; i += 4) {
-          if (!tagged(isolated, i)) continue;
-          silhouette++;
-          if (!tagged(composed, i)) missing++;
-          if (occluded && !tagged(occluded, i)) withoutDepthClear++;
-        }
-        counts.push({ quality, silhouette, missing, withoutDepthClear });
+      renderer.setQuality(quality);
+      draw();
+      const composed = read();
+      let occluded: Uint8Array | null = null;
+      if (quality === 'low') {
+        // Negative control: same pose, lens and world; only omit the depth reset.
+        const clearDepth = r.clearDepth;
+        r.clearDepth = () => {};
+        try { draw(); occluded = read(); } finally { r.clearDepth = clearDepth; }
+      }
+      const siblings = scene.children.filter((object) => object !== camera && object.visible);
+      for (const sibling of siblings) sibling.visible = false;
+      r.setRenderTarget(null);
+      r.clear();
+      r.render(scene, camera);
+      const isolated = read();
+      for (const sibling of siblings) sibling.visible = true;
+      // Test the whole rasterized reference silhouette (holes stay holes), not a bounding box.
+      const tagged = (pixels: Uint8Array, i: number) => pixels[i] > 150 && pixels[i + 2] > 150 && pixels[i + 1] < 130;
+      for (let i = 0; i < isolated.length; i += 4) {
+        if (!tagged(isolated, i)) continue;
+        silhouette++;
+        if (!tagged(composed, i)) missing++;
+        if (occluded && !tagged(occluded, i)) withoutDepthClear++;
       }
     } finally {
       for (const [mesh, material] of restore) mesh.material = material;
       tag.dispose();
-      renderer.setQuality(previousQuality);
-      draw();
+      // The high probe is last; leave the original materials and preset on screen.
+      if (quality === 'high') draw();
     }
     const p = view.root.position.clone();
     let nearest = Infinity, largestNdc = 0;
@@ -182,8 +188,8 @@ async function probeWeapon(page: Page) {
       p.applyMatrix4(camera.projectionMatrix);
       largestNdc = Math.max(largestNdc, Math.abs(p.x), Math.abs(p.y));
     }
-    return { counts, near: camera.near, nearest, largestNdc };
-  });
+    return { count: { quality, silhouette, missing, withoutDepthClear }, near: camera.near, nearest, largestNdc };
+  }, preset);
 }
 
 async function captureCloseups(page: Page): Promise<void> {
@@ -239,12 +245,13 @@ test.describe('streamed arena art on desktop', () => {
     await expect(page.locator('.hud__score')).toBeVisible();
     await frameBounds(page, 1280, 720);
     if (captures) await captureCloseups(page);
-    const geometryMetrics = await page.evaluate((ids) => {
-      const { engine, renderer } = window.__BREACH__ as unknown as { engine: Engine; renderer: Renderer };
-      const vm = Reflect.get(renderer, 'viewmodel');
-      const views = Reflect.get(vm, 'views') as Map<number, { root: THREE.Group }>;
-      const draw = () => Reflect.get(renderer, 'draw').call(renderer, Reflect.get(renderer, 'renderer'));
-      return (['low', 'medium', 'high'] as const).flatMap((preset) => {
+    const geometryMetrics = [];
+    for (const preset of ['low', 'medium', 'high'] as const) {
+      geometryMetrics.push(...await page.evaluate(({ ids, preset }) => {
+        const { engine, renderer } = window.__BREACH__ as unknown as { engine: Engine; renderer: Renderer };
+        const vm = Reflect.get(renderer, 'viewmodel');
+        const views = Reflect.get(vm, 'views') as Map<number, { root: THREE.Group }>;
+        const draw = () => Reflect.get(renderer, 'draw').call(renderer, Reflect.get(renderer, 'renderer'));
         renderer.setQuality(preset);
         renderer.renderGame(engine.state, 1, 0, []);
         return ids.map((weapon) => {
@@ -260,8 +267,8 @@ test.describe('streamed arena art on desktop', () => {
             stable: renderer.calls - callsWithout === renderer.viewCalls && renderer.triangles - trianglesWithout === renderer.viewTriangles
               && renderer.worldCalls === worldCalls && renderer.worldTriangles === worldTriangles };
         });
-      });
-    }, Object.values(WEAPON));
+      }, { ids: Object.values(WEAPON), preset }));
+    }
     for (const { calls, triangles, stable } of geometryMetrics) {
       expect(stable).toBe(true);
       expect(calls).toBeGreaterThan(0);

@@ -3,13 +3,13 @@ import { FIXED_DT } from '../../src/core/loop';
 import { EVT, I, INPUT_LEN } from '../../src/wasm/protocol';
 import type { Engine } from '../../src/wasm/bridge';
 import type { Renderer } from '../../src/render/renderer';
-import { SHOT_DIR, mockApi, screenIs, seedStorage, visibleBox } from './support';
+import { SHOT_DIR, mockApi, openHowToPlay, screenIs, seedStorage, visibleBox } from './support';
 
 async function startTutorial(page: Page): Promise<void> {
   await seedStorage(page, { tutorialSeen: false });
   await page.goto('/');
-  await screenIs(page, 'calibrate');
-  await page.locator('#screen-calibrate [data-action="play"]').tap();
+  await openHowToPlay(page);
+  await page.locator('#screen-about [data-action="tutorial-replay"]').tap();
   await screenIs(page, 'playing');
   await expect(page.locator('#tutorial')).toBeVisible();
 }
@@ -60,6 +60,9 @@ for (const method of ['Backspace', 'button'] as const) {
       await page.keyboard.press('Enter');
       await expect(page.locator('#tut-index')).toHaveText('2');
       await page.keyboard.press('Backspace');
+      await expect(page.locator('#toast')).toContainText('Retroceso otra vez');
+      await expect(page.locator('#tutorial')).toBeVisible();
+      await page.keyboard.press('Backspace');
     } else await page.getByRole('button', { name: 'Omitir tutorial' }).tap();
     const handoff = await expectTutorialHandoff(page, 'skipped');
     if (method === 'Backspace') await page.keyboard.press('Escape');
@@ -67,7 +70,9 @@ for (const method of ['Backspace', 'button'] as const) {
     await screenIs(page, 'menu');
     await page.reload();
     await screenIs(page, 'menu');
-    await page.locator('#screen-menu [data-action="practice"]').tap();
+    await page.locator('#screen-menu [data-goto="about"]').tap();
+    await screenIs(page, 'about');
+    await page.locator('#screen-about [data-action="practice"]').tap();
     await screenIs(page, 'playing');
     await expect(page.locator('#tutorial')).toBeHidden();
   });
@@ -158,7 +163,11 @@ test.describe('390×844 completion hand-off', () => {
     await screenIs(page, 'menu');
     await page.reload();
     await screenIs(page, 'menu');
-    await page.locator('#screen-menu').getByRole('button', { name: /Repetir tutorial/ }).tap();
+    // P4: la repetición del tutorial vive en "Cómo jugar" (decisión de flujo del
+    // owner); el menú ya no ofrece "Repetir tutorial".
+    await page.locator('#screen-menu [data-goto="about"]').tap();
+    await screenIs(page, 'about');
+    await page.locator('#screen-about [data-action="tutorial-replay"]').tap();
     await screenIs(page, 'playing');
     await expect(page.locator('#tut-index')).toHaveText('1');
     await expect(screen).toBeHidden();
@@ -199,7 +208,7 @@ test('real terminal completes tutorial into campaign hand-off; a wall hit emits 
     return !!wall && fx.sparks.visible && fx.sparkLife.some((life: number, index: number) =>
       life > 0 && Math.abs(fx.sparkPos[index * 3 + 2] - wall.c) < 0.6);
   }, { wallHit: EVT.wallHit }, { timeout: 3000 });
-  await expect(page.locator('#tut-title')).toHaveText('Activar terminal');
+  await expect(page.locator('#tut-title')).toHaveText('Activar un terminal');
   // Route around the cover: from the south wall use x=11.8, then the east terminal.
   await page.evaluate(({ I, INPUT_LEN }) => {
     const { engine } = window.__BREACH__ as unknown as { engine: Engine };
@@ -254,7 +263,7 @@ test('real terminal completes tutorial into campaign hand-off; a wall hit emits 
 test('real enemy damage shows its bearing for at least 500 ms of simulation', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await startOverflow(page, false, 530239482); // Practice enemies do not deal damage.
-  const hit = await page.evaluate(({ inputLen, damage }) => {
+  const hit = await page.evaluate(({ inputLen, damage, minTick }) => {
     const app = window.__BREACH__!;
     const { engine } = app as unknown as { engine: Engine };
     // Drive real WASM ticks and GameApp frames independently. This prevents a
@@ -262,11 +271,11 @@ test('real enemy damage shows its bearing for at least 500 ms of simulation', as
     cancelAnimationFrame(Reflect.get(app, 'rafId'));
     const neutral = new Float32Array(inputLen);
     const events: Parameters<Engine['state']['readEvents']>[1] = [];
-    for (let i = 0; i < 1800; i += 1) {
+    for (let i = 0; i < 4000; i += 1) {
       const previousHp = engine.state.hp;
       engine.tick(neutral);
       const { hp, px, pz, yaw, tick } = engine.state;
-      if (hp >= previousHp) continue;
+      if (hp >= previousHp || tick < minTick) continue;
       engine.state.readEvents(0, events);
       const event = events.findLast((e) => e.type === damage && e.a >= 1);
       if (event) {
@@ -275,7 +284,9 @@ test('real enemy damage shows its bearing for at least 500 ms of simulation', as
       }
     }
     return null;
-  }, { inputLen: INPUT_LEN, damage: EVT.playerDamaged });
+  // Con la IA v5 los golpes a un jugador quieto llegan de a pares: desde el tick 1070 hay un golpe seguido
+  // de más de 54 ticks sin daño, que es lo que esta prueba necesita para medir cuánto dura la flecha.
+  }, { inputLen: INPUT_LEN, damage: EVT.playerDamaged, minTick: 1070 });
   expect(hit).not.toBeNull();
   const frame = (ticks: number) => page.evaluate(({ ticks, inputLen }) => {
     const app = window.__BREACH__!;
@@ -324,7 +335,8 @@ async function startOverflow(page: Page, shotgun: boolean, seed?: number): Promi
       engine.start = (options) => start({ ...options, seed });
     }, seed);
   }
-  await page.locator('#screen-menu [data-action="overflow"]').tap();
+  // P4: Overflow queda oculto del menú (código intacto); el e2e lo alcanza por el handle.
+  await page.evaluate(() => window.__BREACH__!.startMatch('overflow', 0));
   await screenIs(page, 'playing');
 }
 

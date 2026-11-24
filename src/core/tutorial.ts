@@ -1,9 +1,43 @@
-/** Tres acciones del Simulador, en orden: movimiento, disparo, terminal. */
-export const TUTORIAL_STEPS = [
-  { id: 'move', title: 'Moverse', body: 'WASD o joystick izquierdo. Caminá dos metros.' },
-  { id: 'shoot', title: 'Apuntar y disparar', body: 'Mirá con el mouse o arrastrá. Dispará con clic izquierdo o el botón de fuego.' },
-  { id: 'terminal', title: 'Activar terminal', body: 'Seguí el rombo hasta la terminal marcada. Mantené hasta llenar la barra.' },
-] as const;
+import { t } from '../i18n/runtime';
+
+export type TutorialDevice = 'keyboard' | 'touch';
+
+function tutorialStep<Id extends 'move' | 'shoot' | 'terminal'>(id: Id) {
+  return {
+    id,
+    get title() { return t(`tutorial.${id}Title`); },
+    body: {
+      get keyboard() { return t(`tutorial.${id}Keyboard`); },
+      get touch() { return t(`tutorial.${id}Touch`); },
+    },
+  };
+}
+
+/** Tres acciones del Simulador, en orden: movimiento, disparo, terminal. El texto depende del dispositivo. */
+export const TUTORIAL_STEPS = [tutorialStep('move'), tutorialStep('shoot'), tutorialStep('terminal')] as const;
+
+export function tutorialBody(step: number, device: TutorialDevice): string {
+  return TUTORIAL_STEPS[step]?.body[device] ?? '';
+}
+
+/** Ventana para confirmar con una segunda pulsación que se quiere omitir todo el tutorial. */
+export const SKIP_CONFIRM_MS = 2000;
+
+/** Omitir con una tecla (Retroceso) es fácil de pulsar sin querer: exige dos pulsaciones seguidas. */
+export class SkipConfirm {
+  private armedAt: number | null = null;
+
+  constructor(private readonly windowMs = SKIP_CONFIRM_MS) {}
+
+  press(now: number): 'confirm' | 'skip' {
+    if (this.armedAt !== null && now - this.armedAt <= this.windowMs) {
+      this.armedAt = null;
+      return 'skip';
+    }
+    this.armedAt = now;
+    return 'confirm';
+  }
+}
 
 export const TUTORIAL_MOVE_METERS = 2;
 export const TUTORIAL_TERMINAL_STEP = 2;

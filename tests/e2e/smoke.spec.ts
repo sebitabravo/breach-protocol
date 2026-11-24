@@ -1,4 +1,5 @@
 import { expect, test, type ConsoleMessage, type Page } from '@playwright/test';
+import { playFromLanding } from './support';
 
 /**
  * Boot smoke: the game must reach a playable state with zero console errors
@@ -19,18 +20,16 @@ test('the game boots, plays and reports real numbers', async ({ page }: { page: 
 
   await page.goto('/');
 
-  // 1. Boot completes into the calibration (first visit) or menu screen.
+  // 1. Boot completes into the menu screen (P4: calibration is not a gate).
   const app = page.locator('#app');
-  await expect(app).toHaveAttribute('data-screen', /calibrate|menu/, { timeout: 30_000 });
+  await expect(app).toHaveAttribute('data-screen', 'menu', { timeout: 30_000 });
 
   // 2. The HUD is hidden before playing.
   await expect(page.locator('#hud')).not.toBeVisible();
 
   // 3. Clicking play reveals the HUD (the play button lives on the active
   //    screen; other screens carry hidden copies).
-  const screen = await app.getAttribute('data-screen');
-  await page.locator(`#screen-${screen} [data-action="play"]`).click();
-  await expect(app).toHaveAttribute('data-screen', 'playing');
+  await playFromLanding(page);
   await expect(page.locator('#hud')).toBeVisible();
 
   // 4. One second in, the match timer moved off 3:00 and the counters show

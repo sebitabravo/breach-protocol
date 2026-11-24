@@ -134,3 +134,43 @@ describe('settings', () => {
     expect(resetSettings()).not.toBe(DEFAULT_SETTINGS);
   });
 });
+
+describe('sensitivity per device', () => {
+  it('patches only the active device so the other keeps its own value', async () => {
+    const { sensitivityOf, sensitivityPatch } = await import('../../src/ui/settings-form');
+    const base = { ...DEFAULT_SETTINGS, sensitivityMouse: 1.4, sensitivityTouch: 0.7 };
+    expect(sensitivityPatch(true, 2)).toEqual({ sensitivityTouch: 2 });
+    expect(sensitivityPatch(false, 2)).toEqual({ sensitivityMouse: 2 });
+    expect(sensitivityOf(base, true)).toBe(0.7);
+    expect(sensitivityOf(base, false)).toBe(1.4);
+  });
+});
+
+describe('reduceFlashes', () => {
+  it('migrates a v2 payload to v3 with flashes at the default and keeps known values', () => {
+    const migrated = migrate({ version: 2, quality: 'low', reduceMotion: true, volume: 0.3 });
+    expect(migrated.version).toBe(SETTINGS_VERSION);
+    expect(SETTINGS_VERSION).toBe(3);
+    expect(migrated.reduceFlashes).toBe(false);
+    expect(migrated.reduceMotion).toBe(true);
+    expect(migrated.volume).toBe(0.3);
+  });
+
+  it('keeps an explicit true and rejects non-boolean junk', () => {
+    expect(sanitize({ reduceFlashes: true }).reduceFlashes).toBe(true);
+    expect(sanitize({ reduceFlashes: 'yes' }).reduceFlashes).toBe(false);
+  });
+});
+
+describe('volume channels', () => {
+  it('adds effects and interface channels at full level without touching the master volume', () => {
+    const migrated = migrate({ version: 2, volume: 0.4 });
+    expect(migrated.volume).toBe(0.4);
+    expect(migrated.sfxVolume).toBe(1);
+    expect(migrated.uiVolume).toBe(1);
+  });
+
+  it('clamps channels into 0..1', () => {
+    expect(sanitize({ sfxVolume: 4, uiVolume: -1 })).toMatchObject({ sfxVolume: 1, uiVolume: 0 });
+  });
+});

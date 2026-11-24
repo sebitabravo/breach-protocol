@@ -15,7 +15,7 @@ core/src/               Rust — núcleo de simulación (std y libm para matemá
   maps.rs               sectores 0-2: sólidos, terminales, puntos de aparición
   player.rs             controlador del jugador: movimiento, salto, colisión
   weapons.rs            PB-01, AR-04 y SG-08: hitscan, dispersión, recarga, caída de daño
-  enemy.rs              FSMs deterministas (Scout, Sentinel, Interceptor), decisión a 12 Hz
+  enemy.rs              FSMs deterministas (Scout, Sentinel, Interceptor); patrulla por llegada o a los 4 s
   waves.rs              composición de oleadas por sector, modo infinito y cola
   daily.rs              desafío diario: fecha UTC → mapa y mutador, solo enteros
   sim.rs                Game: modos (misión, overflow, diario, práctica), tick y snapshot
@@ -35,8 +35,8 @@ src/
   wasm/protocol.ts      espejo TS del contrato binario (protocol.rs)
   render/renderer.ts    Three.js: escena, cámara, presets de calidad, draw calls
   render/arena.ts       geometría estática fusionada en lotes
-  render/entities.ts    geometrías y materiales de robots compartidos por tipo
-  render/enemies.ts     pool de mallas por slot: cuerpo y visor por robot
+  render/robot-rig.ts   robots humanoides articulados: piezas, proporciones y solver de poses
+  render/enemies.ts     un InstancedMesh por tipo; la pose por pieza vive en una textura
   render/telegraph.ts   halos instanciados y miras agrupadas
   render/viewmodel.ts   modelo de arma en primera persona
   render/fx.ts          pool de efectos (impactos, fogonazos)
@@ -182,7 +182,9 @@ un solo frame:
   automáticas; `auto` arranca en `medium` y nunca baja de `low` ni sube de
   `high`.
 
-El renderer traduce cada preset a DPR máximo y toggles de detalle
+El renderer traduce cada preset a DPR máximo, a un presupuesto de píxeles del
+drawing buffer (`PLAY_PIXEL_BUDGET` en `src/render/presets.ts`: 154 k, 540 k y
+3.5 M para low, medium y high) y a toggles de detalle
 (`src/render/renderer.ts`).
 
 ## Cómo extender
@@ -191,15 +193,15 @@ El renderer traduce cada preset a DPR máximo y toggles de detalle
 daño, cadencia, cargador, reserva, dispersión, retroceso), registrarla en el
 protocolo si introduce un id nuevo (`core/src/protocol.rs::WEAPON` ya tiene
 sidearm=1 y carbine=2, espejo en `src/wasm/protocol.ts::WEAPON`), y darle
-malla y sonido al shell: `src/render/entities.ts` (viewmodel) y
+malla y sonido al shell: `src/render/authored-weapon.ts` (viewmodel) y
 `src/audio/audio.ts`. El selector por teclado ya existe en
 `src/input/input.ts` (`Digit1` / `Digit2`).
 
-**Agregar un enemigo** — nueva FSM en `core/src/enemy.rs` (decide a 12 Hz,
-integra cada paso fijo), su `kind` en el protocolo (`ENEMY_KIND` en ambos
+**Agregar un enemigo** — nueva FSM en `core/src/enemy.rs` (decide y
+se integra en cada paso fijo; la patrulla avanza de waypoint al llegar o a los 4 s), su `kind` en el protocolo (`ENEMY_KIND` en ambos
 lados) y su entrada en la composición de oleadas (`core/src/waves.rs`). El
 shell ya renderiza cualquier enemigo genérico desde el snapshot
-(`src/render/entities.ts`); si necesita silueta propia, ahí va el caso.
+(`src/render/robot-rig.ts`: piezas por tipo en `boxesFor`, proporciones en `RIGS`).
 
 **Agregar una arena** — definir el mapa jugable (sólidos, terminales, spawns,
 arranque y salida) en `core/src/maps.rs`. El shell lee la tabla de mapa con

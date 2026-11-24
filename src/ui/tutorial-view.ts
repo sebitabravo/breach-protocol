@@ -1,8 +1,9 @@
 /** Overlay del tutorial: informativo, nunca bloquea la partida. */
-import { TUTORIAL_STEPS, type TutorialOutcome, type TutorialState } from '../core/tutorial';
+import { TUTORIAL_STEPS, tutorialBody, type TutorialDevice, type TutorialOutcome, type TutorialState } from '../core/tutorial';
+import { t, formatClockPadded } from '../i18n/runtime';
 import { byId } from './dom';
 
-export function renderTutorial(state: TutorialState | null): void {
+export function renderTutorial(state: TutorialState | null, device: TutorialDevice = 'keyboard'): void {
   const overlay = byId('tutorial');
   if (state?.status !== 'active') {
     overlay.hidden = true;
@@ -12,7 +13,7 @@ export function renderTutorial(state: TutorialState | null): void {
   overlay.hidden = false;
   byId('tut-index').textContent = String(state.step + 1);
   byId('tut-title').textContent = step.title;
-  byId('tut-body').textContent = step.body;
+  byId('tut-body').textContent = tutorialBody(state.step, device);
   overlay.querySelectorAll<HTMLElement>('.tutorial__dots i').forEach((dot, index) => {
     dot.classList.toggle('is-done', index < state.step);
     dot.classList.toggle('is-current', index === state.step);
@@ -21,12 +22,10 @@ export function renderTutorial(state: TutorialState | null): void {
 
 export function renderTutorialHandoff(outcome: TutorialOutcome, elapsedSeconds: number): void {
   const completed = outcome.status === 'completed';
-  byId('tut-handoff-title').textContent = completed ? 'TUTORIAL COMPLETADO' : 'TUTORIAL OMITIDO';
+  byId('tut-handoff-title').textContent = completed ? t('handoff.titleCompleted') : t('handoff.titleSkipped');
   byId('tut-handoff-recap').hidden = !completed;
   byId('tut-handoff-skip-note').hidden = completed;
   const time = byId<HTMLTimeElement>('tut-handoff-time');
-  const minutes = String(Math.floor(elapsedSeconds / 60)).padStart(2, '0');
-  const seconds = String(elapsedSeconds % 60).padStart(2, '0');
-  time.textContent = completed ? `${minutes}:${seconds}` : '';
+  time.textContent = completed ? formatClockPadded(elapsedSeconds) : '';
   time.dateTime = completed ? `PT${elapsedSeconds}S` : '';
 }

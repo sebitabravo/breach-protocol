@@ -62,6 +62,28 @@ export async function screenIs(page: Page, screen: string): Promise<void> {
   await expect(page.locator('#app')).toHaveAttribute('data-screen', screen, { timeout: 30_000 });
 }
 
+/** Primera visita: el menú es la pantalla de aterrizaje (sin gate de calibración, P4). */
+export async function playFromLanding(page: Page): Promise<void> {
+  const app = page.locator('#app');
+  await expect(app).toHaveAttribute('data-screen', 'menu', { timeout: 30_000 });
+  await page.locator('#screen-menu [data-action="play"]').click();
+  await screenIs(page, 'playing');
+}
+
+/** "Cómo jugar" aloja el tutorial y la práctica (P4): abre esa página desde el menú. */
+export async function openHowToPlay(page: Page): Promise<void> {
+  await screenIs(page, 'menu');
+  await page.locator('#screen-menu [data-goto="about"]').click();
+  await screenIs(page, 'about');
+}
+
+/** Práctica libre desde "Cómo jugar". */
+export async function startPractice(page: Page): Promise<void> {
+  await openHowToPlay(page);
+  await page.locator('#screen-about [data-action="practice"]').click();
+  await screenIs(page, 'playing');
+}
+
 /** Tamaño visible de un elemento; cero si no se ve (oculto, sin layout o fuera de pantalla). */
 export async function visibleBox(page: Page, selector: string): Promise<{ x: number; y: number; w: number; h: number } | null> {
   return page.evaluate((sel) => {

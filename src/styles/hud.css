@@ -25,13 +25,13 @@
 #hud::before {
   top: 0;
   height: max(24%, 165px);
-  background: linear-gradient(to bottom, rgba(6, 10, 14, 0.93) 0%, rgba(6, 10, 14, 0.86) 92px, rgba(6, 10, 14, 0.60) 120px, transparent 100%);
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.93) 0%, rgba(0, 0, 0, 0.86) 92px, rgba(0, 0, 0, 0.60) 120px, transparent 100%);
 }
 
 #hud::after {
   bottom: 0;
   height: 24%;
-  background: linear-gradient(to top, rgba(6, 10, 14, 0.82) 0%, rgba(6, 10, 14, 0.55) 55%, transparent 100%);
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.55) 55%, transparent 100%);
 }
 
 #app[data-screen="playing"] #hud {
@@ -58,7 +58,7 @@
 
 .hud__kicker {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--subtle);
@@ -91,10 +91,10 @@
 }
 
 .hud__sector-name {
-  font-family: var(--sans);
+  font-family: var(--mono);
   font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-weight: 500;
+  letter-spacing: 0;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -103,7 +103,7 @@
 
 .hud__mode {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
@@ -133,15 +133,73 @@
   justify-items: center;
 }
 
+/* Tarjeta de objetivo de la maqueta: rombo, rótulo menta y la instrucción. */
+.hud__obj-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--text);
+}
+
+@media (min-width: 1101px) {
+  .hud__block--objective {
+    grid-template-columns: auto 1fr;
+    column-gap: 12px;
+    align-items: center;
+    justify-items: start;
+    width: auto;
+    max-width: min(440px, 36vw);
+    padding: 8px 16px 8px 12px;
+    border: 1px solid var(--border);
+    background: rgba(0, 0, 0, 0.72);
+    text-align: left;
+  }
+
+  .hud__obj-icon {
+    grid-row: 1 / span 2;
+    width: 24px;
+    height: 24px;
+  }
+
+  .hud__block--objective > .hud__kicker {
+    color: var(--text);
+  }
+
+  /* La tarjeta es más alta que el bloque anterior: los terminales bajan para no tocarla. */
+  .hud__objective-track {
+    top: calc(124px + var(--safe-t));
+  }
+}
+
+@media (max-width: 1100px) {
+  .hud__obj-icon {
+    display: none;
+  }
+}
+
+.hud__ico {
+  width: 12px;
+  height: 12px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  color: var(--muted);
+}
+
+/* Teléfono: los íconos del reloj y de enemigos no caben junto al objetivo compacto. */
+@media (max-width: 760px) {
+  .hud__ico {
+    display: none;
+  }
+}
+
 .hud__block--objective .hud__kicker,
 .hud__objective-track .hud__kicker {
   color: var(--muted);
 }
 
 .hud__sub {
-  font-family: var(--sans);
+  font-family: var(--mono);
   font-size: 13px;
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
   color: var(--text);
 }
 
@@ -161,7 +219,7 @@
   position: absolute;
   z-index: -1;
   inset: -5px -16px;
-  background: linear-gradient(90deg, transparent, rgba(6, 10, 14, 0.85) 12% 88%, transparent);
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.85) 12% 88%, transparent);
   mask-image: linear-gradient(transparent, #000 28% 72%, transparent);
 }
 
@@ -202,7 +260,7 @@
   height: 160px;
   border: 1px solid var(--border);
   border-radius: 50%;
-  background: rgba(8, 15, 20, 0.72);
+  background: rgba(0, 0, 0, 0.72);
   overflow: hidden;
 }
 
@@ -242,12 +300,12 @@
 }
 
 .node.is-charging {
-  background: linear-gradient(90deg, var(--primary) var(--p, 0%), var(--surface-3) var(--p, 0%));
+  background: linear-gradient(90deg, var(--text) var(--p, 0%), var(--surface-3) var(--p, 0%));
 }
 
 .node.is-active {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--text);
+  border-color: var(--text);
 }
 
 /* ------------------------------------------------------------------ feed */
@@ -267,10 +325,10 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
-  background: rgba(8, 15, 20, 0.55);
+  background: rgba(0, 0, 0, 0.55);
   padding: 2px 6px;
-  border-left: 2px solid var(--primary-dim);
-  animation: feedin 180ms steps(4, end);
+  border-left: 2px solid var(--border);
+  animation: feedin var(--t-fast);
 }
 
 .feedline--danger {
@@ -279,8 +337,8 @@
 }
 
 .feedline--good {
-  border-left-color: var(--primary);
-  color: var(--primary);
+  border-left-color: var(--state-ok);
+  color: var(--state-ok);
 }
 
 @keyframes feedin {
@@ -306,7 +364,7 @@
   position: absolute;
   inset: -5px;
   border-radius: 50%;
-  background: conic-gradient(var(--primary) var(--channel, 0%), #81929488 0);
+  background: conic-gradient(var(--text) var(--channel, 0%), #81818188 0);
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
 }
 
@@ -316,13 +374,13 @@
   left: 50%;
   width: 2px;
   height: 2px;
-  background: var(--primary);
+  background: var(--text);
   transform: translate(-50%, -50%);
 }
 
 .crosshair__t {
   position: absolute;
-  background: var(--primary);
+  background: var(--text);
   opacity: 0.9;
 }
 
@@ -374,7 +432,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  #app:not([data-motion="reduce"]) .hitmarker.is-hot { animation: hit-pop 160ms cubic-bezier(0.18, 0.67, 0.34, 1) both; }
+  #app:not([data-motion="reduce"]) .hitmarker.is-hot { animation: hit-pop var(--t-fast) both; }
   #app:not([data-motion="reduce"]) .hitmarker.is-hot.is-repeat { animation-name: hit-pop-repeat; }
 }
 
@@ -392,8 +450,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  #app:not([data-motion="reduce"]) .vitals .bar[data-flash="a"]::after { animation: hp-flash 230ms ease-out both; }
-  #app:not([data-motion="reduce"]) .vitals .bar[data-flash="b"]::after { animation: hp-flash-repeat 230ms ease-out both; }
+  #app:not([data-motion="reduce"]) .vitals .bar[data-flash="a"]::after { animation: hp-flash var(--t-fast) both; }
+  #app:not([data-motion="reduce"]) .vitals .bar[data-flash="b"]::after { animation: hp-flash-repeat var(--t-fast) both; }
 }
 
 @keyframes hp-flash { from { opacity: 0.94; } to { opacity: 0; } }
@@ -474,11 +532,11 @@
 .objective-diamond,
 .objective-chevron {
   fill: none;
-  stroke: var(--primary);
+  stroke: var(--text);
   stroke-width: 2.2px;
   stroke-linejoin: round;
   stroke-linecap: square;
-  filter: drop-shadow(0 0 2px #02080b) drop-shadow(0 0 1px #02080b);
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 1)) drop-shadow(0 0 1px rgba(0, 0, 0, 1));
 }
 
 .objective-chevron { stroke-width: 3.5px; }
@@ -491,20 +549,20 @@
   max-width: 100%;
   margin: 0 auto;
   padding: 3px 7px;
-  background: rgba(8, 15, 20, 0.94);
+  background: rgba(0, 0, 0, 0.94);
   border: 1px solid var(--primary-dim);
   color: var(--text);
-  font: 600 12px/1.25 var(--mono);
+  font: 500 12px/1.25 var(--mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.objective-label b { color: var(--primary); }
+.objective-label b { color: var(--text); }
 .objective-label span:not([hidden]) { margin-left: 4px; }
 #objective-marker[data-close] .objective-label b { display: none; }
 #objective-marker[data-close] .objective-label span { margin-left: 0; }
 #objective-marker[data-close] .objective-label { font-size: 14px; }
-#objective-marker[data-ready] .objective-label { border-color: var(--primary); }
+#objective-marker[data-ready] .objective-label { border-color: var(--text); }
 
 /* ------------------------------------------------------------------ bottom row */
 .hud__bottom {
@@ -534,7 +592,7 @@
 .vitals__icon {
   width: 22px;
   height: 22px;
-  color: var(--primary);
+  color: var(--text);
 }
 
 .vitals__num {
@@ -544,9 +602,21 @@
   line-height: 1;
 }
 
+/* Vida baja: el color solo no alcanza, se suma un rótulo. */
+.vitals.is-low .vitals__num::after {
+  content: ' ! crítico';
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--danger);
+}
+
 .vitals .bar {
   width: 220px;
   height: 12px;
+  /* Barra segmentada en 10 tramos, como en la maqueta: cada tramo es 10 de vida. */
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%);
+  mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent calc(10% - 3px) 10%);
 }
 
 .vitals__buffs {
@@ -563,12 +633,12 @@
 
 .buff {
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--accent);
-  background: rgba(8, 15, 20, 0.85);
-  border: 1px solid rgba(77, 227, 198, 0.3);
+  color: var(--state-ok);
+  background: rgba(0, 0, 0, 0.85);
+  border: 1px solid rgba(92, 224, 139, 0.3);
   line-height: 16px;
   padding: 0 4px;
 }
@@ -596,19 +666,18 @@
   font-family: var(--mono);
   font-size: 11px;
   color: var(--muted);
-  background: rgba(8, 15, 20, 0.6);
+  background: rgba(0, 0, 0, 0.6);
 }
 
 .slot.is-active {
-  border-color: var(--primary);
-  color: #04140c;
-  background: var(--primary);
+  border-color: var(--text);
+  color: var(--bg);
+  background: var(--text);
 }
 
 .slot.is-locked {
   color: var(--subtle);
   border-style: dashed;
-  opacity: 0.6;
 }
 
 .ammo__weapon {
@@ -636,7 +705,17 @@
 
 .ammo__sep {
   color: var(--subtle);
-  font-size: 16px;
+  font-size: 22px;
+  font-weight: 300;
+}
+
+.ammo__icon {
+  width: 64px;
+  height: 24px;
+  margin-right: 8px;
+  align-self: center;
+  color: var(--text);
+  opacity: 0.85;
 }
 
 .ammo__res {
@@ -649,6 +728,11 @@
   color: var(--danger);
 }
 
+.ammo.is-low .ammo__mag::before {
+  content: '! ';
+  font-size: 0.6em;
+}
+
 .ammo .bar {
   margin-top: 4px;
   width: 170px;
@@ -656,12 +740,12 @@
 }
 
 .ammo .bar > i {
-  background: var(--primary);
+  background: var(--text);
 }
 
 .ammo__hint {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--subtle);
@@ -678,7 +762,7 @@
   text-align: center;
   padding: var(--dist) var(--dist-3);
   border: 1px solid rgba(255, 91, 107, 0.45);
-  background: rgba(40, 10, 14, 0.55);
+  background: rgba(30, 6, 9, 0.55);
 }
 
 .hud__extraction[hidden] {
@@ -696,7 +780,7 @@
 
 .hud__extraction p {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--muted);
@@ -709,7 +793,7 @@
   opacity: 0;
   pointer-events: none;
   background: radial-gradient(120% 100% at 50% 50%, transparent 40%, rgba(255, 91, 107, 0.55) 100%);
-  transition: opacity 240ms ease-out;
+  transition: opacity var(--t-fast);
 }
 
 .hud__notice {
@@ -719,7 +803,7 @@
   transform: translate(-50%, -50%);
   padding: var(--dist) var(--dist-3);
   border: 1px solid var(--border);
-  background: rgba(8, 15, 20, 0.9);
+  background: rgba(0, 0, 0, 0.9);
   font-family: var(--mono);
   font-size: var(--fs-small);
   letter-spacing: 0.14em;
@@ -728,12 +812,40 @@
 
 /* ------------------------------------------------------------------ responsive */
 @media (max-width: 1100px) {
+  /* Variante compacta: bajo la fila de terminales, sin etiqueta, para que la frase
+     de objetivo siga visible. La fila de terminales mide 24 px (kicker), así que
+     el objetivo arranca 8 px después de su borde: sin tocar ni pisar. */
   .hud__block--objective {
+    top: calc(136px + var(--safe-t));
+    width: min(340px, 56vw);
+    gap: 2px;
+  }
+
+  .hud__block--objective > .hud__kicker {
     display: none;
+  }
+
+  .hud__block--objective .hud__sub {
+    font-size: 12px;
   }
 
   .hud__objective-track {
     width: min(240px, 40vw);
+  }
+}
+
+/* Tableta (481–1100 px de ancho, alta): el bloque de sector llega hasta ~128 px; terminales y objetivo van debajo. */
+@media (min-width: 481px) and (max-width: 1100px) and (min-height: 561px) {
+  .hud__objective-track {
+    top: calc(136px + var(--safe-t));
+  }
+
+  .hud__block--objective {
+    top: calc(170px + var(--safe-t));
+  }
+
+  .tutorial {
+    top: calc(172px + var(--safe-t));
   }
 }
 
@@ -823,8 +935,16 @@
     transform: none;
   }
 
+  .hud__block--objective {
+    top: calc(248px + var(--safe-t));
+    left: calc(var(--dist-2) + var(--safe-l));
+    right: calc(var(--dist-2) + var(--safe-r));
+    width: auto;
+    transform: none;
+  }
+
   .hud__feed {
-    top: calc(262px + var(--safe-t));
+    top: calc(296px + var(--safe-t));
     left: calc(var(--dist-2) + var(--safe-l));
     right: auto;
     max-width: 130px;
@@ -832,8 +952,35 @@
   }
 }
 
+/* Durante la extracción la fila de terminales no aporta (ya están todas
+   aseguradas, lo que la línea de objetivo ya dice) y su borde pisaría al panel
+   de cuenta atrás en las verticales pequeñas: se retira del HUD ese frame. */
+#hud:has(.hud__extraction:not([hidden])) .hud__objective-track {
+  display: none;
+}
+
 /* El tutorial usa la franja entre los terminales y la mira. Compactá su HUD
    superior y reservá esa franja para las instrucciones, no para el feed. */
+/* Con el tutorial visible, el objetivo compacto repite la instrucción y la
+   puntuación no importa en práctica, igual que el feed. */
+#hud:has(.tutorial:not([hidden])) .hud__block--objective,
+#hud:has(.tutorial:not([hidden])) .hud__score,
+#hud:has(.tutorial:not([hidden])) .hud__feed {
+  display: none;
+}
+
+/* Apaisado bajo: el panel del tutorial ocupa el centro; el sector y el reloj no aportan en práctica. */
+@media (max-height: 500px) {
+  #hud:has(.tutorial:not([hidden])) .hud__block--sector,
+  #hud:has(.tutorial:not([hidden])) .hud__block--right .hud__stat {
+    display: none;
+  }
+
+  #hud .tutorial {
+    width: min(360px, calc(100% - 360px));
+  }
+}
+
 @media (max-width: 480px) and (min-height: 501px) {
   #hud:has(.tutorial:not([hidden])) {
     --hud-zoom: min(var(--hud-scale), 1);
@@ -854,9 +1001,11 @@
   }
 
   #hud .tutorial {
-    top: calc(160px + var(--safe-t));
+    /* Geist Mono envuelve una línea más en los pasos largos: subir el panel 8 px
+       mantiene el borde por debajo de la mira (y de .crosshair en 320×640). */
+    top: calc(154px + var(--safe-t));
     gap: 2px;
-    padding: 5px 12px;
+    padding: 4px 12px;
     line-height: 1.3;
   }
 
@@ -938,7 +1087,12 @@
   }
 
   #app.is-touch .hud__feed {
-    top: calc(262px + var(--safe-t));
+    top: calc(296px + var(--safe-t));
+  }
+
+  /* Vertical: solo caben las dos líneas más nuevas entre el objetivo y la vida. */
+  #app.is-touch .hud__feed .feedline:nth-last-child(n + 3) {
+    display: none;
   }
 
   #app.is-touch .vitals .bar {
@@ -966,7 +1120,23 @@
   }
 
   #app.is-touch .vitals {
-    --vitals-bottom: 176px;
+    /* La puntuación (obrada del flujo, ver abajo en el mismo rango) vive en la
+       columna del sector a 134 px: la fila de salud baja de 176 a 140 para
+       conservar canal con ella (17 px) y con el panel de extracción (6 px);
+       con el stick quedan 16 px (no es objetivo táctil, y el despeje del
+       stick sigue regido por touch.css). */
+    --vitals-bottom: 140px;
+  }
+
+  /* Apaisado: la fila de estadísticas solo cabe con reloj y enemigos (los
+     anclajes del objetivo de 667 px fijan su borde izquierdo), así que la
+     puntuación obre el flujo y toma la columna del sector, bajo la oleada:
+     mismo grupo de contadores, sin sumar ancho al bloque derecho. */
+  .hud__block--right .hud__score {
+    position: absolute;
+    left: 0;
+    top: 118px;
+    width: 136px;
   }
 
   #app.is-touch .hud__feed {
@@ -987,8 +1157,23 @@
     left: calc(104px + var(--safe-l));
   }
 
+  /* Geist Mono es ~24% más ancho que el sans anterior: el objetivo (11 px) necesita
+     ~178 px entre el sector y el reloj a 667 px. Se reserva ese ancho sin recortar
+     el nombre de sector (13 px lo muestra entero) ni apretar el tracking global. */
   .hud__block--sector {
-    width: 150px;
+    width: 136px;
+  }
+
+  .hud__sector-name {
+    font-size: 13px;
+  }
+
+  .hud__kicker {
+    letter-spacing: 0.12em;
+  }
+
+  #app.is-touch .hud__block--right {
+    gap: 8px;
   }
 
   .hud__wave {
@@ -997,7 +1182,21 @@
 
   .hud__objective-track {
     top: calc(12px + var(--safe-t));
-    width: 200px;
+    width: min(200px, 26vw);
+  }
+
+  /* Teléfono apaisado angosto: sin la etiqueta caben las barras entre el sector y el reloj. */
+  #app.is-touch .hud__objective-track .hud__kicker {
+    display: none;
+  }
+
+  .hud__block--objective {
+    top: calc(38px + var(--safe-t));
+    width: min(300px, 44vw);
+  }
+
+  .hud__block--objective .hud__sub {
+    font-size: 11px;
   }
 
   .hud__feed {
@@ -1007,5 +1206,73 @@
   .vitals .bar,
   .ammo .bar {
     width: 110px;
+  }
+}
+
+/* La línea de objetivo vive del canal libre entre el bloque de sector y el de
+   estadísticas (la fila superior es space-between): la banda compacta deja de
+   centrarse con un ancho mágico ajustado a una frase y se ancla a los bordes de
+   ese canal. Izquierda: borde derecho del sector (240 px = 104 px de minimapa +
+   136 px de bloque) + 8 px de canal. Derecha: borde izquierdo de
+   .hud__block--right — 230 px de contenido (kicker «transcurrido» 95 px +
+   «enemigos» 63 px + huecos de 16 px + botón de pausa 40 px) + 16 px del borde
+   de .hud__top en no táctil + 8 px de canal; en táctil el botón de pausa
+   desaparece con #btn-pause-hud y el bloque mide 166 px (95+63+8) con 68 px de
+   margen. Regla documentada: la cadena más larga del catálogo («sostené la
+   posición hasta la extracción», 40 caracteres Geist Mono a 11 px ≈ 258 px) va
+   partida en dos líneas desde 667 px y entera desde ~915 px; la variante
+   compacta envuelve en 1–2 líneas (piso de 11 px intacto) y nunca recorta ni
+   elipsa. Lo fija «the extraction objective…» en tests/e2e/mobile-layout.spec.ts. */
+/* El piso de la suite HUD apaisada es 667 px (docs/GAME_AUDIT.md A-03/A-04);
+   debajo ni sector ni estadísticas dejan canal: es límite conocido, no arreglo. */
+@media (max-height: 460px) and (min-width: 667px) {
+  .hud__block--objective {
+    top: calc(38px + var(--safe-t));
+    left: calc(240px + var(--dist) + var(--safe-l));
+    right: calc(230px + var(--dist-2) + var(--dist) + var(--safe-r));
+    width: auto;
+    transform: none;
+  }
+
+  #app.is-touch .hud__block--objective {
+    right: calc(166px + 68px + var(--dist) + var(--safe-r));
+  }
+
+  .hud__block--objective .hud__sub {
+    /* Dos líneas necesitan caja de línea apretada: sin ella la segunda línea
+       baja hasta la fila del feed. No cambia el tamaño de letra. */
+    line-height: 1.25;
+  }
+}
+
+/* Vertical: el panel de extracción entra como una sola línea entre las
+   estadísticas (la segunda fila del HUD llega hasta ~173 px) y la fila de
+   terminales (214 px). El rótulo «mantené la posición» desaparece solo en este
+   ancho: durante la extracción la línea de objetivo repite la misma instrucción
+   y el panel compacto conserva el kicker y la cuenta atrás. */
+@media (max-width: 480px) and (min-height: 501px) {
+  .hud__extraction {
+    top: calc(178px + var(--safe-t));
+    padding: 4px 10px;
+  }
+
+  .hud__extraction strong {
+    display: inline;
+    margin-left: 6px;
+    font-size: 16px;
+  }
+
+  .hud__extraction p {
+    display: none;
+  }
+
+  /* Vertical pequeño: la segunda fila de estadísticas ocupa todo el ancho libre
+     (la fila superior es flex-wrap), así que la puntuación obre el flujo y va
+     bajo el minimapa, en la misma columna de 96 px y a 8 px de su borde. */
+  .hud__block--right .hud__score {
+    position: absolute;
+    left: -116px;
+    top: 104px;
+    width: 96px;
   }
 }

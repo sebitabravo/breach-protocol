@@ -1,6 +1,6 @@
 # ADR 0004 — Bloom con postprocesado en medium y high
 
-- Estado: aceptado
+- Estado: aceptado, enmendado
 - Fecha: 2026-11 (pase de arte procedural)
 - Decide: agente de arte, pendiente de revisión humana
 
@@ -20,8 +20,9 @@
 - Cadena en `src/render/postfx.ts`: `RenderPass` → `UnrealBloomPass` →
   `OutputPass`. `OutputPass` va último para que la conversión a sRGB ocurra una
   sola vez. Los imports salen de `three/addons/postprocessing/*`.
+  Enmendado: la cadena actual está en «Enmienda — output plegado en el grade».
 - Bloom solo en `medium` y `high`. `low` renderiza directo al canvas, sin
-  composer.
+  composer. En auto sigue así; la excepción está en la enmienda.
 - MSAA 4× en el `WebGLRenderTarget` del composer (`samples: 4`, `HalfFloatType`).
   El canvas nunca tiene antialias. `low` no tiene suavizado.
 - El composer se configura en cada `resize` y `setQuality`, con
@@ -61,6 +62,44 @@ para pasar el umbral; las paredes y el piso quedan debajo.
 - Memoria: el composer usa dos targets `HalfFloat` con 4× MSAA, al tamaño del
   canvas por DPR, más la cadena de bloom a mitad de resolución.
 
+## Actualización (auditoría `fix/game-audit-pass`)
+
+Medido en un Apple M3 con Chromium con ventana (`bun run bench:frames`,
+1600×900 a DPR 2). Detalle en `docs/PERFORMANCE_REPORT.md`.
+
+- La cadena de bloom no es de 3 niveles en todos los presets: `medium` usa **1**
+  nivel (`trimBloomMips`) y `high` usa 3. `low` no tiene composer.
+- El DPR efectivo ya no es solo el del preset: `playPixelRatio` lo acota por un
+  presupuesto de píxeles del drawing buffer. Antes `high` no tenía tope: a
+  1600×900 y DPR 2 el buffer era de 3200×1800 (5.76 MP; ~264 MB estimados para el
+  composer) y bajaba a 44.7 fps con p95 de 34.5 ms. Con 3.5 MP (2494×1403, DPR
+  1.56; ~160 MB) sostiene 60 fps con p95 de 18.2 ms, sin diferencia visible en
+  una comparación de capturas a esa escala.
+- La memoria de arriba es una **estimación** (`ancho × alto × 12 B × muestras`),
+  no una lectura de la GPU.
+- En headless con DPR 1 el costo de fill sigue sin decir nada de una GPU real;
+  esas cifras se midieron con ventana.
+
+## Enmienda — output plegado en el grade
+
+La decisión de arriba fijó `RenderPass` → `UnrealBloomPass` → `OutputPass`, con
+`OutputPass` último para que la conversión a sRGB ocurriera una sola vez. Ese
+párrafo se conserva: es la elección original, no la cadena actual. Después se
+insertó `CinematicGrade` antes del output. `medium` y `high` ya no corren
+`RenderPass` → `UnrealBloomPass` → `CinematicGrade` → `OutputPass`.
+
+- El grade hace el mapeo de tonos y la conversión de color en el mismo shader,
+  y dibuja a pantalla. Con bloom, `medium` termina en
+  `RenderPass` → `UnrealBloomPass` → `CinematicGrade`. `high` termina en
+  `RenderPass` → `BloomTexturePass` → `CinematicGrade` (3 mips; el pase ya está
+  en `docs/PERFORMANCE_REPORT.md`). En los dos el último pase es el grade.
+- `OutputPass` queda solo con bloom forzado en `low`, porque no hay grade donde
+  plegarlo. En auto, `low` renderiza directo al canvas, sin composer.
+- El techo de 30 draw calls no se subió. El grade y el `OutputPass` separados
+  dejaban el frame de combate de `medium` en 31; se quitó un pase de pantalla
+  completa en vez de sumar uno, y ese frame quedó en 30/30. Detalle en
+  `docs/PERFORMANCE_REPORT.md` («Grade con output plegado»).
+
 ## Por qué `low` no tiene bloom
 
 - Sin composer no hay target HDR. El bloom necesita valores > 1 para
@@ -68,6 +107,8 @@ para pasar el umbral; las paredes y el piso quedan debajo.
 - `low` existe para dispositivos sin margen de fill rate. Un pase de bloom ahí
   es el costo que el preset está pensado para evitar.
 - Queda como limitación documentada: en `low` las tiras se ven, pero sin halo.
+- En auto sigue vigente. Si se fuerza bloom, hay composer y termina en
+  `OutputPass`: no hay grade donde plegar la conversión. Ver la enmienda.
 
 ## Tradeoff
 

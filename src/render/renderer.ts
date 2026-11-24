@@ -12,7 +12,8 @@
  * (docs/adr/0004-bloom-postprocessing.md). `low` renders without AA.
  *
  * Draw calls: `info.autoReset` is off and the facade resets it once per frame,
- * so `calls` covers every pass (shadow map, scene, bloom, output).
+ * so `calls` covers every pass (shadow map, scene, bloom, grade). Medium and
+ * high fold tone mapping into the grade; there is no separate output quad.
  */
 import * as THREE from 'three';
 import { arenaBoxes } from '../world/layout';
@@ -29,8 +30,17 @@ import { FeedbackFx } from './feedback-fx';
 import { PoseInterpolator, type Pose } from './interp';
 import { ObjectiveBeacon, objectiveOccluded } from './objective-beacon';
 import type { ObjectiveClip } from './objective-projection';
-import { PRESETS, type QualityName, type QualityPreset } from './presets';
-import { PostFx } from './postfx';
+import { PRESETS, MIN_RENDER_SCALE, playPixelRatio, resolveGfxPlan, type QualityName, type QualityPreset } from './presets';
+import { sharedResolutionPolicy, type ResolutionDecision, type ResolutionPolicy } from '../core/resolution-policy';
+import { postPlan, PostFx } from './postfx';
+import { DebugOverlays } from './debug-overlays';
+
+// Compatibilidad de import (P5): DebugOverlays y sus tipos viven en
+// ./debug-overlays. Los consumidores existentes (ui/engineering, tests) siguen
+// importando desde este módulo facade.
+export { DebugOverlays } from './debug-overlays';
+export type { OverlayKey, OverlayPlan, CameraReadout, PassCounts } from './debug-overlays';
+import type { GfxOverrides } from '../core/settings';
 import { lookFor, PALETTE, type ThemeLook } from './themes';
 import { CAMERA_FOV, VIEW_FOV, VIEW_NEAR, Viewmodel } from './viewmodel';
 import { weaponObstruction } from './weapon-clearance';
@@ -45,8 +55,10 @@ export interface Hooks {
   onContextRestored?: () => void;
 }
 
-const PLAY_PIXEL_BUDGET = { low: 154_000, medium: 540_000, high: Infinity } as const;
 const ORBIT_INTERVAL = 1 / 8;
+
+/** Firma de renderBufferDirect; el probe de pases la envuelve (solo con el overlay `passes`). */
+type RenderBufferDirectFn = THREE.WebGLRenderer['renderBufferDirect'];
 
 export class Renderer {
   private readonly canvas: HTMLCanvasElement;
@@ -81,11 +93,30 @@ export class Renderer {
   private readonly environment = new IndustrialEnvironment();
   private readonly surfaces = new ArenaSurfaces();
   private assetsStarted = false;
+  private programRevision = 0;
+  private warmedRevision = -1;
+  private passesNeedWarmup = true;
   private presetValue: QualityPreset = PRESETS.medium;
+  /** Overrides por efecto del jugador (T5a); `syncSettingsUI` los emite vía setGfx. */
+  private gfx: GfxOverrides = {
+    gfxBloom: 'auto', gfxShadows: 'auto', gfxEnvironment: 'auto', gfxLights: 'auto', gfxMist: 'auto',
+  };
+  /** El HDRI termina de decodificar en async; sincroniza los intents de install/clear. */
+  private hdriLoaded = false;
+  private sectorId = -1;
   private dprValue = 1;
   private dprCap = Number.POSITIVE_INFINITY;
   private cssWidth = 1;
   private cssHeight = 1;
+  /**
+   * Dueño único de la decisión de resolución (P3): la política decide preset y
+   * escala — y la razón — acá solo se aplica lo decidido. El renderer alimenta
+   * su puerto con el intervalo real de rAF de cada frame de juego.
+   */
+  private readonly policy: ResolutionPolicy;
+  /** performance.now() del draw anterior de juego; alimenta el controlador de escala. */
+  private lastFrameAt = 0;
+  private frameIndex = 0;
   private lastCalls = 0;
   private lastTriangles = 0;
   private lastWorldCalls = 0;
@@ -103,6 +134,23 @@ export class Renderer {
   readonly objectiveClip: ObjectiveClip = { x: 0, y: 0, z: 0, w: 0, occluded: false };
   private readonly markerClip = new THREE.Vector4();
   private nodes: MapData['nodes'] = [];
+  /** Overlays de engineering (T5e): se construyen perezosos y no agregan nada hasta que se encienden. */
+  readonly debug = new DebugOverlays(this.scene);
+  private passProbeDirect: RenderBufferDirectFn | null = null;
+  private readonly passProbe: RenderBufferDirectFn = (camera, scene, geometry, material, object, group) => {
+    // Clasifica CADA draw call por su pase real: el target del mapa de sombras,
+    // la escena del mundo, la escena del viewmodel o los quads del composer
+    // (bloom/grade). Test de bajo costo: una comparación por pase sobre la
+    // información que ya maneja el renderer; solo existe mientras el panel lee
+    // `passes` (telemetry + overlay encendido).
+    const counts = this.debug.passes;
+    const target = this.renderer?.getRenderTarget();
+    if (target !== null && target === this.dirLight.shadow.map) counts.shadow += 1;
+    else if (scene === this.scene) counts.world += 1;
+    else if (scene === this.viewScene) counts.viewmodel += 1;
+    else counts.composer += 1;
+    this.passProbeDirect?.(camera, scene, geometry, material, object, group);
+  };
 
   // --- preallocated scratch (never allocate per frame) ---------------------
   private readonly tmpVec = new THREE.Vector3();
@@ -122,8 +170,7 @@ export class Renderer {
     this.hooks = hooks ?? {};
 
     this.scene.background = new THREE.Color(PALETTE.bg);
-    // Fog de densidad por tema (FogExp2): en control es casi nulo para no
-    // lavar la escala de valores; en cryo es más denso (vapor).
+    // Theme fog separates the midground from the darker enclosure; cryo is denser.
     this.scene.fog = this.fog;
 
     this.camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.05, 120);
@@ -177,6 +224,7 @@ export class Renderer {
     const useAuthored = this.hooks.authoredViewmodel ?? new URLSearchParams(window.location.search).get('viewmodel') !== 'kenney';
     this.viewmodel = new Viewmodel(this.viewCamera, useAuthored);
     this.enemies = new EnemyPool(this.scene);
+    this.policy = sharedResolutionPolicy();
 
     this.resize();
   }
@@ -193,8 +241,8 @@ export class Renderer {
   /** Switch quality preset; `dprCap` clamps the device pixel ratio. */
   setQuality(preset: QualityName, dprCap?: number): void {
     const p = PRESETS[preset] ?? PRESETS.medium;
+    if (this.presetValue !== p) this.invalidateArenaPasses();
     this.presetValue = p;
-    this.dirLight.castShadow = p.shadows;
     const size = shadowMapSize(p.name);
     if (this.dirLight.shadow.mapSize.x !== size) {
       this.dirLight.shadow.mapSize.set(size, size);
@@ -202,19 +250,73 @@ export class Renderer {
       this.dirLight.shadow.map = null;
       this.dirLight.shadow.mapPass = null;
     }
-    this.dirLight.shadow.needsUpdate = p.shadows;
+    // El tamaño del shadow map es del preset; el override solo activa/desactiva el pase.
+    this.applyShadows(resolveGfxPlan(p, this.gfx).shadows);
     this.sector?.setQuality(p.name);
-    if (this.renderer) {
-      // shadow map toggle live; MSAA would need a new context (impossible)
-      this.renderer.shadowMap.enabled = p.shadows;
-    }
     this.dprCap = dprCap ?? Number.POSITIVE_INFINITY;
     this.fx.setBudget(p.particles);
+    // Un preset (baja del controlador o cambio manual) ya es un cambio de costo:
+    // la escala vuelve a su techo para no acumular doble castigo sobre el nuevo,
+    // y el ciclo de recorte arranca limpio en el presupuesto del preset nuevo.
+    this.setAdaptiveScale(1);
     this.resize();
+  }
+
+  /**
+   * Fija el factor adaptativo desde afuera (driver externo, futuro toggle del jugador).
+   * La escala se fija en la política: la decisión siguiente parte de ahí.
+   */
+  setAdaptiveScale(scale: number): void {
+    const s = Number.isFinite(scale) ? Math.min(1, Math.max(MIN_RENDER_SCALE, scale)) : 1;
+    this.policy.resetScale(s);
+    this.applyAdaptiveScale();
+  }
+
+  /** Factor adaptativo vigente (1 = presupuesto completo): lo lee el panel de engineering. */
+  get renderScale(): number {
+    return this.policy.scale;
+  }
+
+  /** Última decisión del dueño único de resolución (preset + escala + razón): la lee el panel. */
+  get resolution(): ResolutionDecision {
+    return this.policy.decision;
+  }
+
+  /**
+   * Parche de overrides gráficos por efecto (T5a). El formulario lo emite con
+   * los cinco estados actuales tras cada ajuste; aplicar es idempotente.
+   */
+  setGfx(patch: Partial<GfxOverrides>): void {
+    const next = { ...this.gfx, ...patch };
+    if (next.gfxBloom === this.gfx.gfxBloom && next.gfxShadows === this.gfx.gfxShadows
+      && next.gfxEnvironment === this.gfx.gfxEnvironment && next.gfxLights === this.gfx.gfxLights
+      && next.gfxMist === this.gfx.gfxMist) return;
+    this.gfx = next;
+    this.invalidateArenaPasses();
+    this.applyGfx();
+  }
+
+  /** Re-aplica el plan de efectos resuelto contra el preset vigente. Idempotente. */
+  private applyGfx(): void {
+    const plan = resolveGfxPlan(this.presetValue, this.gfx);
+    this.applyShadows(plan.shadows);
+    this.applyEnvironment();
+    this.applyPracticals();
+    this.applyMist();
+    this.postfx?.configure(this.presetValue.name, this.dprValue, this.cssWidth, this.cssHeight, this.gfx.gfxBloom);
+    this.orbitDirty = true;
   }
 
   get preset(): QualityPreset {
     return this.presetValue;
+  }
+
+  /** Plan de postprocesado resuelto del frame actual; lo lee el panel de engineering. */
+  get postFxPlan(): { bloom: boolean; composer: boolean; msaaSamples: number } {
+    return {
+      ...postPlan(this.presetValue.name, this.gfx.gfxBloom),
+      composer: this.postfx?.usesComposer ?? false,
+    };
   }
 
   get dpr(): number {
@@ -256,14 +358,68 @@ export class Renderer {
     }
     this.orbitDirty = true;
     // Cap the canvas itself too: the output pass still writes every canvas pixel.
-    const pixelCap = Math.sqrt(PLAY_PIXEL_BUDGET[this.presetValue.name] / (this.cssWidth * this.cssHeight));
-    this.dprValue = Math.min(this.presetValue.dpr, this.dprCap, window.devicePixelRatio || 1, pixelCap);
+    this.dprValue = this.computeDpr();
     const r = this.renderer;
     if (r) {
       r.setPixelRatio(this.dprValue);
       if (w > 0 && h > 0) r.setSize(w, h, false);
-      this.postfx?.configure(this.presetValue.name, this.dprValue, this.cssWidth, this.cssHeight);
+      this.postfx?.configure(this.presetValue.name, this.dprValue, this.cssWidth, this.cssHeight, this.gfx.gfxBloom);
     }
+  }
+
+  /** DPR efectivo del preset vigente, incluido el recorte decidido por la política. */
+  private computeDpr(): number {
+    return playPixelRatio(this.presetValue, this.cssWidth, this.cssHeight, this.dprCap, window.devicePixelRatio || 1, this.policy.scale);
+  }
+
+  /** Re-aplica solo el DPR (y el target del composer) tras un cambio de escala, sin resize completo. */
+  private applyAdaptiveScale(): void {
+    const dpr = this.computeDpr();
+    if (dpr === this.dprValue) return;
+    this.dprValue = dpr;
+    const r = this.renderer;
+    if (r) {
+      r.setPixelRatio(dpr);
+      this.postfx?.configure(this.presetValue.name, dpr, this.cssWidth, this.cssHeight, this.gfx.gfxBloom);
+    }
+    this.orbitDirty = true;
+  }
+
+  get arenaProgramsReady(): boolean {
+    return this.warmedRevision === this.programRevision;
+  }
+
+  private invalidateArenaPasses(): void {
+    this.programRevision += 1;
+    this.passesNeedWarmup = true;
+  }
+
+  /** Link the current world and foreground, including objects hidden in the orbit. */
+  async warmArena(): Promise<boolean> {
+    const r = this.ensureRenderer();
+    const parallel = r.extensions.has('KHR_parallel_shader_compile');
+    const yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+    while (!this.arenaProgramsReady && !this.disposed && !this.contextLost) {
+      const revision = this.programRevision;
+      await this.postfx?.compileWorld(parallel);
+      if (!parallel) await yieldToBrowser();
+      if (this.disposed || this.contextLost) break;
+      // Three's compile walk includes hidden meshes: all weapons, flash and pooled variants.
+      if (parallel) await r.compileAsync(this.viewScene, this.viewCamera);
+      else {
+        r.compile(this.viewScene, this.viewCamera);
+        await yieldToBrowser();
+      }
+      if (this.disposed || this.contextLost) break;
+      if (revision !== this.programRevision) continue;
+      // Shadow and fullscreen-pass materials aren't part of Three's scene walk.
+      // Streamed textures invalidate scene programs, not these passes.
+      if (this.passesNeedWarmup) this.postfx?.warmPasses();
+      this.passesNeedWarmup = false;
+      this.warmedRevision = revision;
+      this.orbitDirty = true;
+    }
+    return this.arenaProgramsReady && !this.disposed && !this.contextLost;
   }
 
   /** Menu/loading camera: slow orbit over the arena. */
@@ -282,6 +438,7 @@ export class Renderer {
     this.viewmodel.hide();
     this.viewFlash.hide();
     this.enemies.hide();
+    this.sector?.updateRobotContacts(null, 0);
     this.objective.hide();
     this.sector?.terminals?.update(this.camera, this.elapsed, dt, !!this.hooks.reducedMotion);
     this.fx.update(dt);
@@ -318,6 +475,7 @@ export class Renderer {
 
     // 3. enemies
     this.enemies.update(state, reducedMotion, this.camera, this.elapsed);
+    this.sector?.updateRobotContacts(state.float, Math.min(dt, 1 / 12));
 
     // 4. Same eye transform and bob/recoil, independent lens and depth.
     this.viewCamera.position.copy(this.camera.position);
@@ -334,6 +492,9 @@ export class Renderer {
     this.feedback.update(Math.min(dt, 1 / 12), this.camera, reducedMotion);
     this.handleEvents(events, state, reducedMotion);
 
+    // 5.5 overlays de engineering: una sola comparación cuando todo está apagado.
+    if (this.debug.active) this.debug.update(state, this.camera, this.nodes, trackedTerminal);
+
     // 6. render + metrics
     this.draw(r);
     this.startAssets(r);
@@ -342,6 +503,10 @@ export class Renderer {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.passProbeDirect && this.renderer) {
+      this.renderer.renderBufferDirect = this.passProbeDirect;
+      this.passProbeDirect = null;
+    }
     this.fx.dispose();
     this.feedback.dispose();
     this.enemies.dispose();
@@ -373,13 +538,20 @@ export class Renderer {
     this.renderer = null;
   }
 
+  /** Limpia decals, casquillos y humo: una partida nueva en el mismo mapa no hereda los de la anterior. */
+  resetFeedback(): void {
+    this.feedback.reset();
+  }
+
   /** Reemplaza la geometría y el look del sector (liberando los anteriores). */
   setSector(map: MapData): void {
+    this.invalidateArenaPasses();
     this.disposeSector();
     this.feedback.reset();
     const look = lookFor(map.theme);
     this.applyLook(look);
-    this.practicals.visible = map.id === 0;
+    this.sectorId = map.id;
+    this.applyPracticals();
     this.sector = new ArenaBuild(map, arenaBoxes(map), look, undefined, this.surfaces);
     this.sector.setQuality(this.presetValue.name);
     this.scene.add(this.sector.group);
@@ -388,6 +560,7 @@ export class Renderer {
     this.solids = map.solids;
     this.nodes = map.nodes;
     this.objective.setMap(map);
+    this.applyMist();
   }
 
   private updateObjective(index: number, reducedMotion: boolean): void {
@@ -424,7 +597,7 @@ export class Renderer {
     this.scene.environmentRotation.y = 2.28;
     this.viewScene.environmentIntensity = this.scene.environmentIntensity;
     this.viewScene.environmentRotation.copy(this.scene.environmentRotation);
-    r.shadowMap.enabled = this.presetValue.shadows;
+    r.shadowMap.enabled = resolveGfxPlan(this.presetValue, this.gfx).shadows;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.autoClear = false; // The world clears normally; the foreground clears depth only.
     r.info.autoReset = false; // draw() resets once per frame, not per pass
@@ -449,12 +622,15 @@ export class Renderer {
     this.assetsStarted = true;
     this.surfaces.load(r, () => {
       this.viewmodel.setMetalMaps(this.surfaces.materials[SURFACE.metal]);
+      this.programRevision += 1;
       this.orbitDirty = true;
     });
-    this.viewmodel.load();
+    void this.viewmodel.load()?.then(() => { this.programRevision += 1; });
     void this.environment.load().then(() => {
       if (this.disposed || this.contextLost) return;
+      this.hdriLoaded = true;
       this.installEnvironment(r);
+      this.programRevision += 1;
       this.orbitDirty = true;
     }).catch((error: unknown) => {
       if (!this.disposed) console.warn('Industrial HDRI unavailable: using direct lights', error);
@@ -462,14 +638,58 @@ export class Renderer {
   }
 
   private installEnvironment(r: THREE.WebGLRenderer): void {
+    // gfxEnvironment=off: sin PMREM en escena, viewmodel ni piso. El install
+    // del HDRI tardío y el context restore pasan por el mismo guardia.
+    if (!resolveGfxPlan(this.presetValue, this.gfx).environment) return;
     this.environment.install(r, this.scene);
     this.viewScene.environment = this.scene.environment;
     this.surfaces.setFloorEnvironment(this.scene.environment, this.scene.environmentRotation);
   }
 
+  /** Apaga el IBL sin tocar el target del PMREM: el mundo es dueño de su disposal. */
+  private clearEnvironment(): void {
+    if (this.scene.environment === null && this.viewScene.environment === null) return;
+    this.scene.environment = null;
+    this.viewScene.environment = null; // Prestado; el mundo conserva su target.
+    this.surfaces.setFloorEnvironment(null, this.scene.environmentRotation);
+  }
+
+  private applyEnvironment(): void {
+    const want = resolveGfxPlan(this.presetValue, this.gfx).environment;
+    if (!want) {
+      this.clearEnvironment();
+      return;
+    }
+    // Reactivar re-deriva el PMREM desde la fuente decodificada propia del
+    // entorno; es no-op si el HDRI todavía no terminó de cargar.
+    const r = this.renderer;
+    if (r && this.hdriLoaded) this.installEnvironment(r);
+  }
+
+  /** Sombras: el pase de profundidad solo corre cuando el plan lo pide. */
+  private applyShadows(want: boolean): void {
+    this.dirLight.castShadow = want;
+    // Static depth survives an override toggle or a same-preset reapply. A
+    // sector/context change marks it dirty; a size change clears the target.
+    // Preserve that dirty bit while disabled so a new sector cannot reuse old depth.
+    if (want && this.dirLight.shadow.map === null) this.dirLight.shadow.needsUpdate = true;
+    if (this.renderer) this.renderer.shadowMap.enabled = want;
+  }
+
+  /** Luces prácticas: solo el sector de control las trae, y el override puede apagarlas. */
+  private applyPracticals(): void {
+    this.practicals.visible = this.sectorId === 0 && resolveGfxPlan(this.presetValue, this.gfx).lights;
+  }
+
+  /** Hide atmosphere and wear without removing grounding from their shared batch. */
+  private applyMist(): void {
+    this.sector?.setMist(resolveGfxPlan(this.presetValue, this.gfx).mist);
+  }
+
   private onContextLost = (event: Event): void => {
     event.preventDefault();
     this.contextLost = true;
+    this.invalidateArenaPasses();
     this.hooks.onContextLost?.();
   };
 
@@ -484,14 +704,36 @@ export class Renderer {
 
   /** One frame: reset the counters once, render through the composer or directly, record metrics. */
   private draw(r: THREE.WebGLRenderer): void {
+    // Alimentación del puerto de escala del dueño único (P3): intervalo real de rAF de juego
+    // (los frames de órbita del menú no mueven la señal: no hace falta proteger el menú).
+    // La decisión de un hitch/pausa (Δ > 250 ms) se ignora dentro de la política.
+    const now = performance.now();
+    if (!this.drawingOrbit && this.lastFrameAt > 0) {
+      const decision = this.policy.sampleRenderSignal(now - this.lastFrameAt);
+      if (decision.changed) this.applyAdaptiveScale();
+    }
+    this.lastFrameAt = now;
     this.sector?.setTime(this.elapsed);
+    // Atribución de draw calls (T5e): el probe se instala/desmonta en caliente y
+    // solo mientras el panel lo lee; cuando está apagado estos dos guardias son
+    // la única huella (dos comparaciones booleanas).
+    const probeWanted = this.debug.probeWanted;
+    if (probeWanted !== (this.passProbeDirect !== null)) this.syncPassProbe(r, probeWanted);
+    if (probeWanted) {
+      const counts = this.debug.passes;
+      counts.world = 0;
+      counts.shadow = 0;
+      counts.viewmodel = 0;
+      counts.composer = 0;
+    }
     r.info.reset();
-    if (this.postfx) this.postfx.render();
+    if (this.postfx) this.postfx.render(this.frameIndex++, this.hooks.reducedMotion === true);
     else r.render(this.scene, this.camera);
     this.lastWorldCalls = r.info.render.calls;
     this.lastWorldTriangles = r.info.render.triangles;
     if (!this.drawingOrbit) {
-      // After OutputPass, retain the canvas color and give the gun fresh depth.
+      // The grade (or OutputPass, if low bloom is forced) already wrote the canvas.
+      // Retain that color and give the gun fresh depth.
       // Direct-to-canvas Three materials still apply ACES/sRGB, but not bloom/MSAA.
       r.setRenderTarget(null);
       r.clearDepth();
@@ -504,6 +746,17 @@ export class Renderer {
   private disposeSector(): void {
     this.sector?.dispose();
     this.sector = null;
+  }
+
+  /** Instala o retira el envoltorio de atribución; nunca reserva memoria por frame. */
+  private syncPassProbe(r: THREE.WebGLRenderer, wanted: boolean): void {
+    if (wanted && this.passProbeDirect === null) {
+      this.passProbeDirect = r.renderBufferDirect.bind(r);
+      r.renderBufferDirect = this.passProbe;
+    } else if (!wanted && this.passProbeDirect !== null) {
+      r.renderBufferDirect = this.passProbeDirect;
+      this.passProbeDirect = null;
+    }
   }
 
   /** Luces, niebla y fondo del tema. Los objetos se reusan: sin allocations por cambio. */

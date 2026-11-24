@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Engine } from '../../src/wasm/bridge';
 import { I, INPUT_LEN } from '../../src/wasm/protocol';
 import type { Renderer } from '../../src/render/renderer';
-import { screenIs } from './support';
+import { openHowToPlay, screenIs } from './support';
 
 const marker = '#objective-marker';
 
@@ -12,8 +12,8 @@ async function start(page: Page) {
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   await page.addInitScript(() => localStorage.setItem('bp.settings', JSON.stringify({ version: 2, quality: 'high', audioEnabled: false })));
   await page.goto('/');
-  await screenIs(page, 'calibrate');
-  await page.locator('#screen-calibrate [data-action="play"]').tap();
+  await openHowToPlay(page);
+  await page.locator('#screen-about [data-action="tutorial-replay"]').tap();
   await screenIs(page, 'playing');
   return errors;
 }
@@ -50,7 +50,7 @@ async function enterTerminalStep(page: Page) {
   await page.keyboard.press('Enter');
   await expect(page.locator('#tut-index')).toHaveText('2');
   await page.keyboard.press('Enter');
-  await expect(page.locator('#tut-body')).toHaveText('Seguí el rombo hasta la terminal marcada. Mantené hasta llenar la barra.');
+  await expect(page.locator('#tut-body')).toHaveText('Sigue el rombo hasta el terminal marcado. Mantén el botón Ⓔ hasta llenar la barra.');
   await expect(page.locator(`${marker} [data-objective-name]`)).toHaveText('Terminal 02');
 }
 
@@ -106,7 +106,7 @@ test.describe('objective guidance', () => {
     if (process.env.ART_CAPTURE === '1') await page.screenshot({ path: '/tmp/obj-tutorial.png' });
     await drive(page, -0.05, 11.8, 3.2);
     await expect(cue).toHaveAttribute('data-mode', 'onscreen');
-    await expect(cue.locator('[data-objective-hold]')).toHaveText('mantené Ⓔ');
+    await expect(cue.locator('[data-objective-hold]')).toHaveText('mantén Ⓔ');
     await expect(cue.locator('[data-objective-hold]')).toBeVisible();
     await expect(distance).toBeHidden();
     await checkClear(page);

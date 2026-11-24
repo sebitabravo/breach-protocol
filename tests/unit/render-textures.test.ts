@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CONTROL_DECAL_SCALE,
+  controlDecalUV,
   paintDecalAtlas,
   paintPanelTile,
   paintRadialGlow,
@@ -28,6 +30,10 @@ function recordingContext(log: Call[]): Canvas2D {
     textBaseline: 'alphabetic',
     globalAlpha: 1,
     fillRect: rec('fillRect'),
+    clearRect: rec('clearRect'),
+    save: rec('save'),
+    scale: rec('scale'),
+    restore: rec('restore'),
     beginPath: rec('beginPath'),
     moveTo: rec('moveTo'),
     lineTo: rec('lineTo'),
@@ -104,5 +110,25 @@ describe('paintDecalAtlas', () => {
     expect(hazardFills.length).toBeGreaterThan(4);
     const hazardBackdrop = log.find((c) => c.op === 'fillRect' && c.args[1] === 256);
     expect(hazardBackdrop?.args).toEqual([0, 256, 1024, 256]);
+  });
+
+  it('keeps legacy art and Control stamps in disjoint parts of the same texture', () => {
+    const log: Call[] = [];
+    const sizes: [number, number][] = [];
+    paintDecalAtlas(stubFactory(log, sizes), 'SECTOR 01', true);
+    expect(sizes).toEqual([[1024, 512]]);
+    expect(log.find((call) => call.op === 'scale')?.args).toEqual([CONTROL_DECAL_SCALE, 1]);
+    const restore = log.findIndex((call) => call.op === 'restore');
+    expect(log.slice(0, restore).filter((call) => call.op === 'fillText').map((call) => call.args[0]))
+      .toEqual(['SECTOR 01', '07 // PRESSURE LOCK']);
+    expect(log.slice(restore + 1).filter((call) => call.op === 'fillText').map((call) => call.args[0]))
+      .toEqual(['S-01', 'CONTROL', 'P-01', 'ACCESO']);
+    for (const tile of ['chevrons', 'lane', 'socket', 'code', 'grille', 'drain', 'hazard', 'hatch'] as const) {
+      const [u0, v0, u1, v1] = controlDecalUV(tile);
+      expect(u0 * CONTROL_DECAL_SCALE).toBeGreaterThan(CONTROL_DECAL_SCALE);
+      expect(u1 * CONTROL_DECAL_SCALE).toBeLessThan(1);
+      expect(v0).toBeGreaterThan(0);
+      expect(v1).toBeLessThan(1);
+    }
   });
 });

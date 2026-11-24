@@ -22,8 +22,16 @@
 
 /* Share the stick's footprint with the HUD so its clearance tracks both breakpoints. */
 #app.is-touch {
-  --touch-stick-bottom: calc(84px + var(--safe-b));
+  --touch-stick-bottom: calc(56px + var(--safe-b));
   --touch-stick-size: 132px;
+  /* Cluster de botones: fire (--f) y cuatro secundarios (--s) en dos columnas, separados por --g. */
+  --f: 88px;
+  --s: 56px;
+  --g: 12px;
+  --r0: calc(28px + var(--safe-r));
+  --b0: calc(56px + var(--safe-b));
+  --col-a: var(--r0);
+  --col-b: calc(var(--r0) + var(--f) + var(--g));
 }
 
 .touch__stick {
@@ -32,9 +40,9 @@
   bottom: var(--touch-stick-bottom);
   width: var(--touch-stick-size);
   height: var(--touch-stick-size);
-  border: 1px solid rgba(46, 63, 79, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(25, 36, 46, 0.55), rgba(8, 15, 20, 0.25));
+  background: rgba(255, 255, 255, 0.06);
   pointer-events: auto;
   touch-action: none;
 }
@@ -47,8 +55,8 @@
   height: 52px;
   margin: -26px 0 0 -26px;
   border-radius: 50%;
-  border: 1px solid rgba(92, 224, 139, 0.5);
-  background: rgba(92, 224, 139, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.16);
   transition: transform 60ms linear;
 }
 
@@ -56,11 +64,11 @@
   position: absolute;
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
-  border: 1px solid rgba(46, 63, 79, 0.9);
+  width: var(--s, 56px);
+  height: var(--s, 56px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 50%;
-  background: rgba(16, 24, 32, 0.5);
+  background: rgba(0, 0, 0, 0.5);
   color: var(--text);
   font-size: 18px;
   pointer-events: auto;
@@ -69,18 +77,23 @@
   user-select: none;
 }
 
+.tbtn svg {
+  width: 24px;
+  height: 24px;
+}
+
 .tbtn.is-down {
-  background: rgba(92, 224, 139, 0.28);
-  border-color: var(--primary);
-  color: var(--primary);
+  background: rgba(255, 255, 255, 0.28);
+  border-color: var(--text);
+  color: var(--text);
 }
 
 .tbtn--fire {
-  right: calc(28px + var(--safe-r));
-  bottom: calc(96px + var(--safe-b));
-  width: 88px;
-  height: 88px;
-  border-color: rgba(92, 224, 139, 0.45);
+  right: var(--col-a);
+  bottom: var(--b0);
+  width: var(--f);
+  height: var(--f);
+  border-color: rgba(255, 255, 255, 0.4);
 }
 
 .tbtn--fire svg {
@@ -88,16 +101,27 @@
   height: 30px;
 }
 
+/* Columna A: encima de fire. Columna B: a su izquierda, apiladas de abajo hacia arriba. */
 .tbtn--jump {
-  right: calc(124px + var(--safe-r));
-  bottom: calc(150px + var(--safe-b));
+  right: var(--col-a);
+  bottom: calc(var(--b0) + var(--f) + var(--g));
 }
 
 .tbtn--reload {
-  right: calc(120px + var(--safe-r));
-  bottom: calc(64px + var(--safe-b));
-  width: 56px;
-  height: 56px;
+  right: var(--col-b);
+  bottom: var(--b0);
+}
+
+.tbtn--ads {
+  right: var(--col-b);
+  bottom: calc(var(--b0) + var(--s) + var(--g));
+  font-size: 15px;
+}
+
+.tbtn--switch {
+  right: var(--col-b);
+  bottom: calc(var(--b0) + 2 * (var(--s) + var(--g)));
+  font-size: 15px;
 }
 
 .tbtn--interact {
@@ -106,12 +130,12 @@
   transform: translateX(-50%);
   width: 72px;
   height: 72px;
-  border-color: rgba(92, 224, 139, 0.4);
+  border-color: rgba(255, 255, 255, 0.4);
   font-family: var(--sans);
 }
 
 .tbtn--interact.is-available {
-  background: rgba(92, 224, 139, 0.2);
+  background: rgba(255, 255, 255, 0.2);
   animation: available 1.2s steps(2, end) infinite;
 }
 
@@ -119,22 +143,6 @@
   50% {
     opacity: 0.55;
   }
-}
-
-.tbtn--switch {
-  right: calc(210px + var(--safe-r));
-  bottom: calc(84px + var(--safe-b));
-  width: 48px;
-  height: 48px;
-  font-size: 15px;
-}
-
-.tbtn--ads {
-  right: calc(200px + var(--safe-r));
-  bottom: calc(150px + var(--safe-b));
-  width: 48px;
-  height: 48px;
-  font-size: 15px;
 }
 
 .tbtn--pause {
@@ -152,71 +160,130 @@
   right: calc(20px + var(--safe-l));
 }
 
-#app[data-hand="left"] .tbtn--fire {
-  right: auto;
-  left: calc(24px + var(--safe-l));
-}
-
+#app[data-hand="left"] .tbtn--fire,
 #app[data-hand="left"] .tbtn--jump {
   right: auto;
-  left: calc(120px + var(--safe-l));
+  left: var(--col-a);
 }
 
-#app[data-hand="left"] .tbtn--reload {
-  right: auto;
-  left: calc(116px + var(--safe-l));
-}
-
+#app[data-hand="left"] .tbtn--reload,
+#app[data-hand="left"] .tbtn--ads,
 #app[data-hand="left"] .tbtn--switch {
   right: auto;
-  left: calc(206px + var(--safe-l));
-}
-
-#app[data-hand="left"] .tbtn--ads {
-  right: auto;
-  left: calc(196px + var(--safe-l));
+  left: var(--col-b);
 }
 
 @media (max-width: 760px) {
   #app.is-touch {
     --touch-stick-size: 116px;
+    --touch-stick-bottom: calc(44px + var(--safe-b));
+    --f: 76px;
+    --s: 52px;
+    --g: 10px;
+    --r0: calc(16px + var(--safe-r));
+    --b0: calc(44px + var(--safe-b));
+  }
+}
+
+/* Teléfono vertical: el terminal sube a la columna A, sobre el salto, lejos del stick y de la columna B. */
+@media (max-width: 480px) {
+  .tbtn--interact {
+    left: auto;
+    right: var(--col-a);
+    bottom: calc(var(--b0) + var(--f) + var(--s) + 2 * var(--g));
+    transform: none;
   }
 
-  .tbtn--fire {
-    width: 76px;
-    height: 76px;
-  }
-
-  .tbtn {
-    width: 58px;
-    height: 58px;
+  #app[data-hand="left"] .tbtn--interact {
+    right: auto;
+    left: var(--col-a);
   }
 }
 
 @media (max-height: 430px) {
   #app.is-touch {
     --touch-stick-size: 104px;
-    --touch-stick-bottom: calc(56px + var(--safe-b));
+    --touch-stick-bottom: calc(20px + var(--safe-b));
+    --f: 70px;
+    --s: 46px;
+    --g: 8px;
+    --r0: calc(16px + var(--safe-r));
+    --b0: calc(20px + var(--safe-b));
   }
 
-  .tbtn--fire {
-    width: 70px;
-    height: 70px;
-    bottom: calc(60px + var(--safe-b));
+  .tbtn--interact {
+    bottom: calc(20px + var(--safe-b));
+  }
+}
+
+/* Aviso no bloqueante: solo en teléfono vertical durante la partida; se desvanece solo. */
+.rotate-hint {
+  display: none;
+  position: absolute;
+  z-index: 15;
+  left: 50%;
+  bottom: calc(4px + var(--safe-b));
+  transform: translateX(-50%);
+  max-width: calc(100vw - 24px);
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  background: rgba(0, 0, 0, 0.9);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: var(--text);
+  pointer-events: none;
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  #app.is-touch[data-screen="playing"] .rotate-hint {
+    display: block;
+    animation: rotate-hint-fade 600ms 7s forwards;
+  }
+}
+
+@keyframes rotate-hint-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app.is-touch[data-screen="playing"] .rotate-hint {
+    animation: none;
+  }
+}
+
+/* Objetivos de toque de al menos 44 px en táctil (WCAG 2.5.8 recomienda 44; el mínimo AA es 24). */
+#app.is-touch .btn,
+#app.is-touch .btn--sm,
+#app.is-touch .seg,
+#app.is-touch .tab,
+#app.is-touch .navlink {
+  min-height: 44px;
+}
+
+#app.is-touch .navlink {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  white-space: nowrap;
+}
+
+/* Pie del menú en pantallas angostas: los tres enlaces caben en una fila de 44 px. */
+@media (max-width: 480px) {
+  #app.is-touch .menufoot__links {
+    gap: var(--dist);
   }
 
-  .tbtn--jump {
-    bottom: calc(104px + var(--safe-b));
-    right: calc(104px + var(--safe-r));
+  #app.is-touch .navlink {
+    font-size: 10px;
+    letter-spacing: 0.06em;
   }
+}
 
-  .tbtn--reload {
-    bottom: calc(44px + var(--safe-b));
-    right: calc(100px + var(--safe-r));
-  }
-
-  .tbtn--switch,
-  .tbtn--ads {
-    display: none;
-  }
+#app.is-touch .iconbtn--sm {
+  width: 44px;
+  height: 44px;
 }

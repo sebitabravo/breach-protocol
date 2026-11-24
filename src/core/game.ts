@@ -12,7 +12,6 @@ import { InputManager, type InputHooks } from '../input/input';
 import type { AudioManager } from '../audio/audio';
 import { Hud, type MatchView } from '../ui/hud';
 import { ObjectiveMarker } from '../ui/objective-marker';
-import { Engineering } from '../ui/engineering';
 import { BootView, webgl2Supported } from '../ui/boot-view';
 import { renderResult } from '../ui/results';
 import { SettingsForm, type SettingsView } from '../ui/settings-form';
@@ -21,11 +20,24 @@ import { recommendedSector, renderBriefing, renderMenu, renderSectorCards } from
 import { renderBoardLoading, renderBoardPanel, renderBoardRows, boardLabel, type BoardPanel } from '../ui/board-view';
 import { renderTutorial, renderTutorialHandoff } from '../ui/tutorial-view';
 import { QualityController } from './quality';
+import { EngineeringMonitor, type EngineeringSources } from './engineering-monitor';
+import { applySettings as applySettingsToRuntime, applyMotionPreference as applyMotionPreferenceToRuntime, type SettingsApplyContext } from './settings-apply';
+import { ChannelRing } from './channel-ring';
+import { presentEvents } from './event-feedback';
+import {
+  BOOT_MINIMUM_BROWSERS,
+  bootSlowState,
+  devEngineeringRequested,
+  forcedBootState,
+  missingCapabilities,
+  probeBootRuntime,
+  type BootCapability,
+  type BootProbes,
+} from './boot';
 import { FIXED_DT, FixedStepLoop } from './loop';
-import { loadSettings, resetSettings, saveSettings, type Quality, type Settings } from './settings';
+import { loadSettings, resetSettings, saveSettings, type Settings } from './settings';
 import { bestScore, saveScore, type RunResult } from './scores';
 import { buildRunResult, buildStartOptions } from './match';
-import { effectsOf } from './events';
 import { dailySeed, utcDateKey } from './daily';
 import {
   ProgressStore,
@@ -40,9 +52,21 @@ import {
   type ProgressState,
 } from './progress';
 import { SECTOR_IDS, SECTORS, sectorInfo, type SectorId } from './sectors';
-import { continueTutorial, observeTutorial, skipTutorial, startTutorial, TUTORIAL_TERMINAL, TUTORIAL_TERMINAL_STEP, type TutorialOutcome, type TutorialState } from './tutorial';
+import {
+  continueTutorial,
+  observeTutorial,
+  skipTutorial,
+  SkipConfirm,
+  startTutorial,
+  TUTORIAL_TERMINAL,
+  TUTORIAL_TERMINAL_STEP,
+  type TutorialOutcome,
+  type TutorialState,
+} from './tutorial';
 import { boardFor, fetchBoard, sanitizeName, submitRun, type BoardKey, type RunMode } from '../net/leaderboard';
 import { MUTATORS, type MapData, type Mutator } from '../world/map';
+import { t, initI18n, onLocaleChange, formatNumber } from '../i18n/runtime';
+import { type CatalogKey } from '../i18n/catalog';
 import {
   INITIAL_FLOW,
   escapeAction,
@@ -57,6 +81,23 @@ import {
 } from './screens';
 
 const ENGINE_URL = `${import.meta.env.BASE_URL}bp_core.wasm`;
+
+// Re-exports (P5): el gate y la resiliencia de boot viven en ./boot; la ruta
+// pública `core/game` sigue siendo válida para sus consumidores (tests de boot,
+// bandera de desarrollo).
+export {
+  BOOT_SLOW_MS,
+  BOOT_STALLED_MS,
+  BOOT_REQUIRED_RUNTIME_APIS,
+  BOOT_MINIMUM_BROWSERS,
+  probeBootRuntime,
+  missingCapabilities,
+  bootSlowState,
+  forcedBootState,
+  devEngineeringRequested,
+  bootCopy,
+} from './boot';
+export type { BootCapability, BootProbes, BootSlowState, BootCopy } from './boot';
 const LEADERBOARD_LIMIT = 20;
 const DEFAULT_BOARD = 'mission:s01';
 
@@ -94,17 +135,16 @@ function clampSector(id: number): SectorId {
 }
 
 function ineligibleReason(mode: Mode, won: boolean, shotgunEnabled: boolean): string {
-  if (mode === 'practice') return 'El simulador no cuenta para ningún tablero.';
-  if (shotgunEnabled) return 'Las partidas con SG-08 no entran al tablero: el desbloqueo no se puede verificar.';
-  if (mode === 'run' && !won) return 'Las derrotas de misión no entran al tablero. Reintentá el sector.';
-  return 'Esta partida no entra a ningún tablero.';
+  if (mode === 'practice') return t('board.ineligiblePractice');
+  if (shotgunEnabled) return t('board.ineligibleShotgun');
+  if (mode === 'run' && !won) return t('board.ineligibleLoss');
+  return t('board.ineligibleOther');
 }
 
 export class GameApp {
   private readonly canvas = byId<HTMLCanvasElement>('gl');
   private readonly app = byId('app');
-  private readonly crosshair = byId('crosshair');
-  private channelPercent = 0;
+  private readonly channelRing = new ChannelRing(byId('crosshair'));
   /** Un solo controlador: `dispose()` corta todos los listeners del shell de una vez. */
   private readonly abort = new AbortController();
   private readonly settingsForm = new SettingsForm(this.app, {
@@ -123,7 +163,7 @@ export class GameApp {
   private readonly motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   private map: MapData | null = null;
   private mutator: Mutator = 'none';
-  private eng: Engineering | null = null;
+  private eng: EngineeringMonitor | null = null;
 
   private settings: Settings = loadSettings();
   private progress = ProgressStore.open({ legacyTutorialSeen: this.settings.tutorialSeen });
@@ -144,16 +184,19 @@ export class GameApp {
   private tutorialOrigin = { x: 0, z: 0 };
   private pending: PendingRun | null = null;
   private submitting = false;
+  private readonly skipConfirm = new SkipConfirm();
+  private readonly destructiveConfirm = new Map<string, SkipConfirm>();
   private boardToken = 0;
   private lastSeq = 0;
+  private lastRendered: { run: RunResult; isRecord: boolean; truncated: boolean } | null = null;
+  private offLocaleChange: (() => void) | null = null;
   private events: WorldEvent[] = [];
-  private frameSamples: number[] = [];
   private lastNow = 0;
   private rafId = 0;
   private finished = false;
+  private preparingMatch = false;
   private wasmKib = 0;
   private loadMs = 0;
-  private lastEngineeringAt = 0;
   private bootAt = performance.now();
 
   constructor(private readonly audio: AudioManager) {}
@@ -162,11 +205,62 @@ export class GameApp {
 
   async boot(takeIntent: () => HTMLElement | undefined): Promise<void> {
     const view = new BootView();
+    const forced = forcedBootState(window.location.search);
+    // Un solo mecanismo de idioma: el runtime aplica el catálogo y repinta el
+    // marcado estático antes de que el flujo pinte nada dinámico.
+    initI18n(this.settings.locale);
+    // La acción de recuperación vive en la pantalla de boot y recarga la página:
+    // se ata acá porque bindGlobalUI solo corre si el arranque completa.
+    byId('boot-retry').addEventListener('click', () => window.location.reload(), { signal: this.abort.signal });
+
+    // Aviso y recuperación de un boot que no termina (T5c): un intervalo lee el
+    // gate puro; superficie el aviso en el primer umbral y Reintentar en el segundo.
+    const bootStartedAt = performance.now();
+    const surfaceBootSlow = (kind: 'slow' | 'stalled'): void => {
+      const note = byId('boot-slow');
+      note.textContent = t('boot.slow');
+      note.hidden = false;
+      if (kind === 'stalled') byId('boot-retry').hidden = false;
+    };
+    if (forced === 'slow') surfaceBootSlow('slow');
+    const watchId = window.setInterval(() => {
+      const kind = bootSlowState(performance.now() - bootStartedAt);
+      if (kind !== 'in-time') surfaceBootSlow(kind);
+    }, 500);
+    const stopBootWatch = (): void => {
+      window.clearInterval(watchId);
+      byId('boot-slow').hidden = true;
+      byId('boot-retry').hidden = true;
+    };
 
     try {
       const audioOk = 'AudioContext' in window || 'webkitAudioContext' in window;
       view.setCheck('audio', audioOk ? 'ok' : 'fail');
       view.setProgress(12);
+
+      // Gate de capacidades antes de descargar nada pesado: una máquina que no
+      // puede correr el juego no paga el núcleo ni Three.js.
+      // `?boot=unsupported` fuerza el set completo para verificar la pantalla.
+      const probes: BootProbes = {
+        wasm:
+          typeof WebAssembly === 'object' &&
+          typeof WebAssembly.instantiate === 'function' &&
+          typeof WebAssembly.Memory === 'function',
+        webgl2: webgl2Supported(),
+        runtime: probeBootRuntime(),
+      };
+      const missing = forced === 'unsupported'
+        ? missingCapabilities({ wasm: false, webgl2: false, runtime: false })
+        : missingCapabilities(probes);
+      if (missing.length > 0) {
+        for (const capability of missing) {
+          if (capability !== 'runtime') view.setCheck(capability, 'fail');
+        }
+        stopBootWatch();
+        this.renderBootUnsupported(missing);
+        this.dispatch({ type: 'boot-failed' });
+        return;
+      }
 
       const startedAt = performance.now();
       const [engine, { Renderer }] = await Promise.all([
@@ -195,7 +289,6 @@ export class GameApp {
       if (this.map.solids.length === 0) throw new Error('arena vacía');
       this.renderer.setSector(this.map);
       view.setCheck('arena', 'ok');
-      this.loadMs = performance.now() - startedAt;
       view.setProgress(92);
 
       this.input = new InputManager(this.canvas, this.inputHooks(), this.settings);
@@ -203,30 +296,79 @@ export class GameApp {
       this.hud = new Hud();
       this.hud.setMap(this.map);
       this.objectiveMarker = new ObjectiveMarker();
-      this.eng = new Engineering();
+      this.eng = new EngineeringMonitor();
 
       this.applySettings();
+      const warmed = await this.renderer.warmArena();
+      if (this.abort.signal.aborted) { stopBootWatch(); return; }
+      if (!warmed) throw new Error('webgl2');
+      this.loadMs = performance.now() - startedAt;
       this.settingsForm.attach(this.abort.signal);
       this.syncSettingsUI();
       this.refreshMenu();
       this.wireDisplayEvents();
+      // Un boot completo nunca debe dejar el aviso o el Reintento del gate visibles,
+      // ni dejar su intervalo vivo.
+      stopBootWatch();
       view.setProgress(100);
-      view.setMeta(`núcleo listo · ${this.wasmKib.toFixed(1)} KiB · ${this.loadMs.toFixed(0)} ms`);
+      view.setMeta(t('boot.metaReadyFmt', { kib: this.wasmKib.toFixed(1), ms: this.loadMs.toFixed(0) }));
 
       this.bindGlobalUI();
+      this.offLocaleChange = onLocaleChange(() => this.relocalize());
       const intent = takeIntent();
-      // A cold Jugar preserves the first-visit route into the simulator. Other
-      // choices come from the menu and keep their usual navigation or game mode.
-      const fromMenu = intent !== undefined && intent.dataset.action !== 'play';
-      this.dispatch({ type: 'boot-complete', tutorialSeen: this.progress.state.tutorialSeen || fromMenu });
+      // P4: ningún boot completo pasa por calibración; el menú es la pantalla de aterrizaje.
+      this.dispatch({ type: 'boot-complete' });
       if (intent) this.activateControl(intent);
+
+      // Engineering Mode solo desarrollo: bandera de query o F3 en partida.
+      if (devEngineeringRequested(window.location.search) && this.eng.toggle(true)) {
+        this.eng.update(performance.now(), this.engine.state, this.engineeringSources(), true);
+        this.syncSettingsUI();
+      }
 
       this.lastNow = performance.now();
       this.rafId = requestAnimationFrame(this.frame);
     } catch (error) {
+      stopBootWatch();
+      this.resetFallbackToError();
       view.setFailure(error);
       this.dispatch({ type: 'boot-failed' });
     }
+  }
+
+  /** Pantalla dedicada de navegador sin soporte: nombra lo que falta, el piso de
+   *  versiones y la única acción útil (ir a un navegador actualizado; Reintentar
+   *  no puede crear una capability). */
+  private renderBootUnsupported(missing: readonly BootCapability[]): void {
+    const section = byId('screen-fallback');
+    section.dataset.boot = 'unsupported';
+    byId('fallback-title').textContent = t('boot.unsupportedTitle');
+    byId('fallback-detail').textContent = t('boot.unsupportedBody');
+    const list = byId('fallback-missing');
+    list.replaceChildren(...missing.map((id) => {
+      const item = document.createElement('li');
+      item.className = 'check';
+      item.setAttribute('data-state', 'fail');
+      const dot = document.createElement('span');
+      dot.className = 'check__dot';
+      item.append(dot, t(`boot.items${id[0].toUpperCase()}${id.slice(1)}` as CatalogKey));
+      return item;
+    }));
+    list.hidden = false;
+    byId('fallback-floor').textContent =
+      `${t('boot.floor')}: ${BOOT_MINIMUM_BROWSERS.map((browser) => `${browser.name} ${browser.version}+`).join(' · ')}`;
+    byId('fallback-floor').hidden = false;
+    byId('fallback-retry').hidden = true;
+  }
+
+  /** El camino de error genérico conserva su forma original: la variante sin
+   *  soporte y sus elementos extra solo existen mientras la pantalla lo dice. */
+  private resetFallbackToError(): void {
+    const section = byId('screen-fallback');
+    section.dataset.boot = 'error';
+    byId('fallback-missing').hidden = true;
+    byId('fallback-floor').hidden = true;
+    byId('fallback-retry').hidden = false;
   }
 
   private handleContextLost(): void {
@@ -255,6 +397,7 @@ export class GameApp {
     this.app.dataset.screen = screen;
     this.objectiveMarker?.invalidate();
     if (screen === 'playing') {
+      this.input?.reset();
       this.canvas.focus({ preventScroll: true });
       return;
     }
@@ -264,7 +407,9 @@ export class GameApp {
     if (screen !== 'boot') {
       const section = this.app.querySelector(`#screen-${screen}`);
       if (!section?.contains(document.activeElement)) {
-        section?.querySelector<HTMLElement>('[data-action], button, a')?.focus({ preventScroll: true });
+        const target = section?.querySelector<HTMLElement>('[data-autofocus]') ??
+          section?.querySelector<HTMLElement>('[data-action], button, a');
+        target?.focus({ preventScroll: true });
       }
     }
   }
@@ -298,7 +443,7 @@ export class GameApp {
   // ------------------------------------------------------------- match flow
 
   async startMatch(mode: Mode, mapId = 0, options: { tutorial?: boolean } = {}): Promise<void> {
-    if (!this.engine || !this.renderer || !this.input) return;
+    if (this.preparingMatch || !this.engine || !this.renderer || !this.input || this.renderer.isContextLost) return;
     if (transitionGame(this.flow, { type: 'start', mode, mapId }) === this.flow) return;
 
     this.audio.unlock();
@@ -320,8 +465,30 @@ export class GameApp {
     this.matchShotgunEnabled = shotgunEnabled;
 
     this.syncMap();
+    this.renderer.setQuality(this.quality.preset, this.dprCap());
+    if (!this.renderer.arenaProgramsReady) {
+      // New sector, quality or streamed material variant. Reuse the boot cover,
+      // but keep the flow's source screen until the arena can actually enter.
+      this.preparingMatch = true;
+      const view = new BootView();
+      view.setProgress(92);
+      view.setMeta(t('boot.metaInit'));
+      this.app.dataset.screen = 'boot';
+      let warmed = false;
+      try {
+        // Give the cover a paint before starting a potentially synchronous GL batch.
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        if (!this.abort.signal.aborted) warmed = await this.renderer.warmArena();
+      } finally {
+        this.preparingMatch = false;
+        if (!warmed && !this.abort.signal.aborted) this.apply();
+      }
+      if (!warmed || this.abort.signal.aborted) return;
+    }
     this.finished = false;
     this.pending = null;
+    this.submitting = false;
+    this.renderer.resetFeedback();
     this.lastSeq = 0;
     this.events.length = 0;
     this.loop.reset();
@@ -334,10 +501,9 @@ export class GameApp {
     this.tutorialTerminal = -1;
     this.objectiveMarker?.hide();
     this.tutorialOrigin = { x: this.engine.state.px, z: this.engine.state.pz };
-    renderTutorial(this.tutorial);
+    this.renderTutorialNow();
 
     this.dispatch({ type: 'start', mode, mapId });
-    this.renderer.setQuality(this.quality.preset, this.dprCap());
     this.audio.play('wave');
     void this.input.requestPointerLock();
   }
@@ -359,9 +525,9 @@ export class GameApp {
     const sector = sectorInfo(clampSector(this.map?.id ?? 0));
     const labels: Record<Mode, { code: string; name: string }> = {
       run: { code: sector.code.replace('_', ' '), name: sector.title },
-      overflow: { code: 'OVERFLOW', name: sector.title },
-      daily: { code: 'DIARIO', name: sector.title },
-      practice: { code: 'SIMULADOR', name: 'Campo de práctica' },
+      overflow: { code: t('hud.overflowCode'), name: sector.title },
+      daily: { code: t('hud.dailyCode'), name: sector.title },
+      practice: { code: t('hud.practiceCode'), name: t('hud.practiceName') },
     };
     return {
       mode,
@@ -379,20 +545,24 @@ export class GameApp {
       : [WEAPON.sidearm, WEAPON.carbine];
   }
 
+  private pauseSubtitleFor(): string {
+    return this.flow.pauseOrigin === 'menu' ? t('pause.settingsSub') : pauseSubtitle(this.flow.mode, this.flow.mapId);
+  }
+
   private pause(origin: PauseOrigin = this.flow.pauseOrigin): void {
     if (!this.dispatch({ type: 'pause', origin })) return;
-    byId('pause-sub').textContent = pauseSubtitle(this.flow.mode, this.flow.mapId);
+    byId('pause-sub').textContent = this.pauseSubtitleFor();
     this.syncPauseLabels();
     this.audio.suspend();
   }
 
   private syncPauseLabels(): void {
     const resume = this.app.querySelector<HTMLElement>('#screen-pause [data-action="resume"]');
-    if (resume) resume.textContent = this.flow.pauseOrigin === 'menu' ? 'Volver ▸' : 'Continuar ▸';
+    if (resume) resume.textContent = this.flow.pauseOrigin === 'menu' ? t('pause.resumeBack') : t('pause.resume');
   }
 
   private resume(): void {
-    if (!this.engine) return;
+    if (!this.engine || this.renderer?.isContextLost) return;
     if (!this.dispatch({ type: 'resume' })) return;
     this.loop.reset();
     this.lastNow = performance.now();
@@ -402,11 +572,20 @@ export class GameApp {
 
   private openSettingsFromMenu(): void {
     if (!this.dispatch({ type: 'settings' })) return;
-    byId('pause-sub').textContent = 'Ajustes del protocolo';
+    byId('pause-sub').textContent = t('pause.settingsSub');
     this.syncPauseLabels();
   }
 
   private goToMenu(): void {
+    // Volver desde la calibración de una pausa en curso regresa a la pausa: no hay
+    // partida que abandonar. El menú es el destino solo sin partida viva detrás.
+    if (this.flow.screen === 'calibrate' && this.flow.pauseOrigin === 'game') {
+      if (this.dispatch({ type: 'open', screen: 'pause' })) {
+        byId('pause-sub').textContent = this.pauseSubtitleFor();
+        this.syncPauseLabels();
+      }
+      return;
+    }
     if (!this.dispatch({ type: 'open', screen: 'menu' })) return;
     this.audio.suspend();
     this.refreshMenu();
@@ -442,6 +621,7 @@ export class GameApp {
     const truncated = this.engine.logTruncated;
     this.pending = this.capturePending(mode, won, truncated);
     renderResult(run, run.score > 0 && run.score > (previousBest ?? 0), truncated);
+    this.lastRendered = { run, isRecord: run.score > 0 && run.score > (previousBest ?? 0), truncated };
     this.renderUnlocks(before, after, won);
     byId<HTMLInputElement>('board-name').value = this.progress.state.playerName;
     renderBoardPanel(this.boardPanel());
@@ -485,7 +665,7 @@ export class GameApp {
 
   private boardPanel(): BoardPanel {
     const pending = this.pending;
-    if (!pending) return { kind: 'ineligible', reason: 'Sin partida para enviar.' };
+    if (!pending) return { kind: 'ineligible', reason: t('board.noPending') };
     if (pending.board === null) return { kind: 'ineligible', reason: pending.reason };
     return { kind: 'idle', where: boardLabel(pending.board) };
   }
@@ -496,15 +676,15 @@ export class GameApp {
     const runWon = this.flow.mode === 'run' && won;
     const lines: string[] = [];
     if (runWon && nextSector !== null && isSectorUnlocked(after, nextSector) && !isSectorUnlocked(before, nextSector)) {
-      lines.push(`${SECTORS[nextSector].code} desbloqueado`);
+      lines.push(t('unlock.sectorFmt', { code: SECTORS[nextSector].code }));
     }
     if (runWon && sector === 1 && isShotgunUnlocked(after) && !isShotgunUnlocked(before)) {
-      lines.push('SG-08 desbloqueada');
+      lines.push(t('unlock.shotgun'));
     }
     if (runWon && sector === 2 && isSectorCleared(after, sector) && !isSectorCleared(before, sector)) {
-      lines.push('Red recuperada');
+      lines.push(t('unlock.network'));
     }
-    byId('result-unlock').textContent = lines.length ? `Recompensa: ${lines.join(' · ')}` : '';
+    byId('result-unlock').textContent = lines.length ? t('unlock.fmt', { items: lines.join(' · ') }) : '';
     byId('result-unlock').hidden = lines.length === 0;
     byId('result-next').hidden = !(runWon && nextSector !== null);
   }
@@ -520,6 +700,8 @@ export class GameApp {
 
     const result = await submitRun({ name: input.value, log: pending.log });
     this.submitting = false;
+    // La partida terminó o empezó otra mientras tanto: el panel ya pertenece a otra corrida.
+    if (this.pending !== pending) return;
     if (result.status === 'ranked') {
       pending.submitted = true;
       renderBoardPanel({ kind: 'ranked', rank: result.rank, total: result.total, where: boardLabel(result.board) });
@@ -534,8 +716,8 @@ export class GameApp {
 
   private refreshMenu(): void {
     const best = bestScore('run');
-    byId('menu-record').textContent = best === null ? 'récord: —' : `récord: ${best.toLocaleString('es-CL')}`;
-    renderMenu(this.progress.state, utcDateKey(new Date()));
+    byId('menu-record').textContent = t('menu.recordFmt', { score: best === null ? '—' : formatNumber(best) });
+    renderMenu(this.progress.state);
   }
 
   // ----------------------------------------------------------- leaderboard
@@ -577,14 +759,30 @@ export class GameApp {
       this.endTutorial(next);
       return;
     }
-    this.tutorial = next;
     const state = this.engine?.state;
     if (next.step === TUTORIAL_TERMINAL_STEP && state) {
       this.tutorialTerminal = this.map?.nodes[TUTORIAL_TERMINAL] && !this.terminalActive(state, TUTORIAL_TERMINAL)
         ? TUTORIAL_TERMINAL : this.nearestInactiveTerminal(state);
     }
-    renderTutorial(next);
+    const advanced = this.tutorial?.status === 'active' && next.step > this.tutorial.step;
+    this.tutorial = next;
+    this.renderTutorialNow();
+    if (advanced) this.celebrateTutorialStep();
     this.objectiveMarker?.invalidate();
+  }
+
+  private renderTutorialNow(): void {
+    renderTutorial(this.tutorial, this.input?.usingTouch ? 'touch' : 'keyboard');
+  }
+
+  /** Avance no bloqueante: cue de audio y un destello breve del panel (apagado con reduceMotion). */
+  private celebrateTutorialStep(): void {
+    this.audio.play('step');
+    if (this.settings.reduceMotion) return;
+    const panel = byId('tutorial');
+    panel.classList.remove('is-step-done');
+    void panel.offsetWidth;
+    panel.classList.add('is-step-done');
   }
 
   private endTutorial(outcome: TutorialOutcome): void {
@@ -622,15 +820,7 @@ export class GameApp {
     return this.tutorial.step === TUTORIAL_TERMINAL_STEP ? this.tutorialTerminal : -1;
   }
 
-  /** Mirror the existing node bar at the reticle while the switch is in reach. */
-  private updateChannelRing(state: Snapshot): void {
-    const node = state.interacting >= 0 ? state.node(state.interacting) : null;
-    const percent = node && !node.active ? Math.round(node.progress * 100) : 0;
-    if (percent === this.channelPercent) return;
-    this.channelPercent = percent;
-    this.crosshair.classList.toggle('is-channeling', percent > 0);
-    this.crosshair.style.setProperty('--channel', `${percent}%`);
-  }
+  /** Mirror the existing node bar at the reticle while the switch is in reach: vive en core/channel-ring. */
 
   // ------------------------------------------------------------------ loop
 
@@ -639,13 +829,13 @@ export class GameApp {
     const rawDt = this.lastNow === 0 ? 1 / 60 : (now - this.lastNow) / 1000;
     this.lastNow = now;
     const frameMs = rawDt * 1000;
-    this.frameSamples.push(frameMs);
-    if (this.frameSamples.length > 120) this.frameSamples.shift();
     this.eng?.pushFrame(frameMs);
 
     if (!this.renderer) return;
 
-    if (this.flow.screen === 'playing' && this.engine && this.input) {
+    if (this.flow.screen === 'playing' && this.renderer.isContextLost) {
+      this.pause('game');
+    } else if (this.flow.screen === 'playing' && this.engine && this.input) {
       const step = this.loop.advance(rawDt);
       if (step.dropped > 0) this.engine.noteDropped(step.dropped);
       if (step.steps > 0) {
@@ -663,29 +853,31 @@ export class GameApp {
         this.lastSeq = this.events[this.events.length - 1].seq;
       }
       const tracked = this.trackedTerminal(state);
+      const renderStart = performance.now();
       this.renderer.renderGame(state, step.alpha, rawDt, this.events, tracked);
+      const renderCpuMs = performance.now() - renderStart;
       this.consumeEvents(this.events, state.tick);
       this.hud?.update(state, this.input.usingTouch);
-      this.updateChannelRing(state);
+      this.channelRing.update(state);
       const node = this.map?.nodes[tracked];
       if (node) {
         const metres = Math.hypot(node.x - state.px, node.y - state.py, node.z - state.pz);
         this.objectiveMarker?.update(this.renderer.objectiveClip, tracked, metres, this.input.usingTouch,
           state.interacting === tracked, this.settings.hudScale);
       } else this.objectiveMarker?.hide();
-      this.maybeAdaptQuality(frameMs, now);
-      this.updateEngineering(now, state);
+      this.maybeAdaptQuality(frameMs, now, renderCpuMs);
+      this.eng?.update(now, state, this.engineeringSources());
       this.observeTutorialFrame(state);
       if (state.phase === PHASE.win) this.finish(true);
       if (state.phase === PHASE.lose) this.finish(false);
     } else {
       this.renderer.renderOrbit(rawDt);
-      this.updateEngineering(now, this.engine?.state ?? null);
+      this.eng?.update(now, this.engine?.state ?? null, this.engineeringSources());
     }
   };
 
-  private maybeAdaptQuality(frameMs: number, now: number): void {
-    const change = this.quality.sample(frameMs, now);
+  private maybeAdaptQuality(frameMs: number, now: number, renderCpuMs: number): void {
+    const change = this.quality.sample(frameMs, now, renderCpuMs);
     if (change.changed && this.renderer) {
       this.renderer.setQuality(change.preset, this.dprCap());
       this.renderer.resize();
@@ -693,44 +885,12 @@ export class GameApp {
   }
 
   private consumeEvents(events: readonly WorldEvent[], tick: number): void {
-    for (const event of events) {
-      const effects = effectsOf(event);
-      for (const sound of effects.sounds) this.audio.play(sound);
-      for (const line of effects.feed) this.hud?.pushFeed(line.text, line.kind);
-
-      if (event.type === EVT.enemyHit) this.hud?.flashHit(false);
-      if (event.type === EVT.enemyDied) this.hud?.flashHit(true);
-      if (event.type === EVT.playerDamaged && event.a > 0) this.hud?.showDamageFrom(event.b, event.d, tick);
-    }
+    presentEvents(events, tick, this.audio, this.hud);
   }
 
-  private updateEngineering(now: number, state: Snapshot | null, immediate = false): void {
-    if (!this.eng?.visible || (!immediate && now - this.lastEngineeringAt < 240)) return;
-    this.lastEngineeringAt = now;
-    const sorted = [...this.frameSamples].sort((a, b) => a - b);
-    const pick = (q: number): number =>
-      sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))];
-    const mean = sorted.reduce((a, b) => a + b, 0) / Math.max(1, sorted.length);
-    const memory =
-      'memory' in performance
-        ? `${(((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576).toFixed(0)} MB`
-        : 'no disponible';
-    this.eng.update({
-      fps: mean > 0 ? 1000 / mean : 0,
-      p50: pick(0.5),
-      p95: pick(0.95),
-      calls: this.renderer?.calls ?? 0,
-      triangles: this.renderer?.triangles ?? 0,
-      ticks: state?.tick ?? 0,
-      dropped: Math.round(state?.at(H.droppedTicks) ?? 0),
-      quality: this.renderer?.preset.name ?? '—',
-      dpr: this.renderer?.dpr ?? 1,
-      enemies: state?.enemiesAlive ?? 0,
-      memory,
-      wasmKib: this.wasmKib,
-      loadMs: this.loadMs,
-      note: `arranque: ${new Date(this.bootAt).toLocaleTimeString('es-CL')} · eventos perdidos: ${state?.lostEvents ?? 0}`,
-    });
+  /** Fuentes de solo lectura que el monitor de engineering necesita por refresco. */
+  private engineeringSources(): EngineeringSources {
+    return { renderer: this.renderer, wasmKib: this.wasmKib, loadMs: this.loadMs, bootAt: this.bootAt };
   }
 
   // ------------------------------------------------------------- UI wiring
@@ -738,15 +898,20 @@ export class GameApp {
   private inputHooks(): InputHooks {
     return {
       onPause: () => {
+        if (this.preparingMatch) return;
         const action = this.flow.screen === 'tutorial-handoff' ? 'menu' : escapeAction(this.flow);
         if (action === 'pause') this.pause('game');
         else if (action === 'resume') this.resume();
         else if (action === 'menu') this.goToMenu();
+        else if (action === 'sectors') this.openSectors();
       },
       onEngineering: () => this.toggleEngineering(),
       onTutorialKey: (action, repeat) => {
         if (this.flow.screen !== 'playing' || !this.tutorial) return false;
-        if (!repeat) this.setTutorialStep(action === 'skip' ? skipTutorial(this.tutorial) : continueTutorial(this.tutorial));
+        if (repeat) return true;
+        if (action === 'continue') this.setTutorialStep(continueTutorial(this.tutorial));
+        else if (this.skipConfirm.press(performance.now()) === 'skip') this.setTutorialStep(skipTutorial(this.tutorial));
+        else this.toast(t('toast.tutorialSkip'));
         return true;
       },
       onPointerLockLost: () => {
@@ -755,16 +920,18 @@ export class GameApp {
         }
       },
       onPointerLockError: () => {
-        if (this.flow.screen !== 'tutorial-handoff' && pointerLockErrorAction(this.flow) === 'hint') this.toast('clic para capturar el mouse');
+        if (this.flow.screen !== 'tutorial-handoff' && pointerLockErrorAction(this.flow) === 'hint') this.toast(t('toast.pointerLock'));
       },
       isPlaying: () => this.flow.screen === 'playing',
       onTouchDetected: () => {
         this.app.classList.add('is-touch');
         this.applySettings();
+        this.renderTutorialNow();
       },
       onMouseDetected: () => {
         this.app.classList.remove('is-touch');
         this.applySettings();
+        this.renderTutorialNow();
       },
       getWeapon: () => this.engine?.state.weapon ?? WEAPON.sidearm,
       unlockedWeapons: () => this.unlockedWeapons(),
@@ -775,7 +942,7 @@ export class GameApp {
     if (!this.eng) return;
     const visible = this.eng.toggle();
     // Opening the panel must not depend on the next render or simulation tick.
-    if (visible) this.updateEngineering(performance.now(), this.engine?.state ?? null, true);
+    if (visible) this.eng.update(performance.now(), this.engine?.state ?? null, this.engineeringSources(), true);
     this.settings = { ...this.settings, telemetry: visible };
     saveSettings(this.settings);
     this.syncSettingsUI();
@@ -847,6 +1014,26 @@ export class GameApp {
     else if (goto === 'calibrate' || goto === 'about') this.dispatch({ type: 'open', screen: goto });
   }
 
+  /**
+   * Reiniciar y Salir al menú desde la pausa de una partida en curso descartan el progreso: la
+   * primera pulsación pide confirmar en el propio botón. Fuera de ese caso ejecutan de inmediato.
+   */
+  private confirmInPause(action: string, element: HTMLElement, label: string): boolean {
+    if (this.flow.screen !== 'pause' || this.flow.pauseOrigin !== 'game') return true;
+    let gate = this.destructiveConfirm.get(action);
+    if (!gate) {
+      gate = new SkipConfirm(3000);
+      this.destructiveConfirm.set(action, gate);
+    }
+    if (gate.press(performance.now()) === 'skip') {
+      element.textContent = label;
+      return true;
+    }
+    element.textContent = t('pause.confirm');
+    window.setTimeout(() => { element.textContent = label; }, 3000);
+    return false;
+  }
+
   private async handleAction(action: string, element: HTMLElement): Promise<void> {
     switch (action) {
       case 'mission':
@@ -862,11 +1049,15 @@ export class GameApp {
         await this.startMatch('practice', 0);
         break;
       case 'play':
-        if (this.flow.screen === 'menu') await this.startMatch('run', recommendedSector(this.progress.state));
-        else await this.startMatch('practice', 0, { tutorial: true });
+        // P4: Jugar entra directo a la arena del sector recomendado; el sector es
+        // una línea no bloqueante del menú y la cadena de campaña queda para resultados.
+        await this.startMatch('run', recommendedSector(this.progress.state));
         break;
       case 'tutorial-replay':
         await this.startMatch('practice', 0, { tutorial: true });
+        break;
+      case 'tutorial-continue':
+        if (this.flow.screen === 'playing' && this.tutorial) this.setTutorialStep(continueTutorial(this.tutorial));
         break;
       case 'tutorial-skip':
         if (this.flow.screen === 'playing' && this.tutorial) this.setTutorialStep(skipTutorial(this.tutorial));
@@ -897,9 +1088,11 @@ export class GameApp {
         else this.resume();
         break;
       case 'restart':
+        if (!this.confirmInPause(action, element, t('pause.restart'))) break;
         await this.startMatch(this.flow.mode, this.flow.mapId);
         break;
       case 'menu':
+        if (!this.confirmInPause(action, element, t('pause.quit'))) break;
         this.goToMenu();
         break;
       case 'engineering':
@@ -909,7 +1102,7 @@ export class GameApp {
         this.settings = resetSettings();
         this.applySettings();
         this.syncSettingsUI();
-        this.toast('ajustes restablecidos');
+        this.toast(t('toast.reset'));
         break;
       case 'retry':
         window.location.reload();
@@ -919,12 +1112,14 @@ export class GameApp {
     }
   }
 
+  private toastTimer = 0;
+
   private toast(message: string): void {
     const node = byId('toast');
     node.textContent = message;
-    node.hidden = false;
-    window.setTimeout(() => {
-      node.hidden = true;
+    window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      node.textContent = '';
     }, 2200);
   }
 
@@ -986,28 +1181,27 @@ export class GameApp {
   }
 
   private applySettings(): void {
-    this.settings = { ...this.settings };
-    document.documentElement.style.setProperty('--hud-scale', String(this.settings.hudScale));
-    document.documentElement.dataset.theme = 'dark';
-    this.app.dataset.hand = this.settings.handedness;
-    if (this.input?.usingTouch) this.app.classList.add('is-touch');
-    this.objectiveMarker?.invalidate();
-    this.applyMotionPreference();
-    this.audio.setEnabled(this.settings.audioEnabled);
-    this.audio.setVolume(this.settings.volume);
-    this.input?.updateSettings(this.settings);
-
-    if (this.renderer) {
-      this.quality.setManual(this.settings.quality as Quality);
-      this.renderer.setQuality(this.quality.preset, this.dprCap());
-      this.renderer.resize();
-    }
-    saveSettings(this.settings);
+    applySettingsToRuntime(this.settingsContext(), this.settings);
   }
 
   private applyMotionPreference(): void {
-    this.hooks.reducedMotion = this.settings.reduceMotion || this.motionPreference.matches;
-    this.app.dataset.motion = this.hooks.reducedMotion ? 'reduce' : 'full';
+    applyMotionPreferenceToRuntime(this.settingsContext(), this.settings);
+  }
+
+  /** Superficies que la aplicación de ajustes necesita; se arman por llamada. */
+  private settingsContext(): SettingsApplyContext {
+    return {
+      app: this.app,
+      motionPreference: this.motionPreference,
+      hooks: this.hooks,
+      audio: this.audio,
+      input: this.input,
+      quality: this.quality,
+      renderer: this.renderer,
+      hud: this.hud,
+      objectiveMarker: this.objectiveMarker,
+      dprCap: this.dprCap(),
+    };
   }
 
   private syncSettingsUI(): void {
@@ -1015,12 +1209,36 @@ export class GameApp {
       settings: this.settings,
       telemetry: this.eng?.visible ?? this.settings.telemetry,
       usingTouch: this.input?.usingTouch ?? false,
-      gfxDetail: `preset ${this.renderer?.preset.name ?? '—'} · dpr ${(this.renderer?.dpr ?? 1).toFixed(2)} · aim assist ${this.settings.aimAssistTouch ? 'on' : 'off'}`,
+      gfxDetail: t('pause.gfxDetailFmt', {
+        preset: this.renderer?.preset.name ?? '—',
+        dpr: (this.renderer?.dpr ?? 1).toFixed(2),
+        assist: this.settings.aimAssistTouch ? t('pause.assistOn') : t('pause.assistOff'),
+      }),
     };
     this.settingsForm.sync(view);
   }
 
+  /** Re-render en vivo de lo que ya está en pantalla: el cambio de locale no recarga. */
+  private relocalize(): void {
+    this.refreshMenu();
+    if (this.flow.screen === 'pause') {
+      byId('pause-sub').textContent = this.pauseSubtitleFor();
+      this.syncPauseLabels();
+    }
+    if (this.flow.screen === 'sectors') renderSectorCards(this.progress.state);
+    if (this.flow.screen === 'briefing') renderBriefing(clampSector(this.flow.mapId));
+    if (this.flow.screen === 'result') {
+      if (this.lastRendered) renderResult(this.lastRendered.run, this.lastRendered.isRecord, this.lastRendered.truncated);
+      renderBoardPanel(this.boardPanel());
+    }
+    if (this.flow.screen === 'tutorial-handoff') renderTutorialHandoff(this.flow.outcome, this.flow.elapsedSeconds);
+    this.hud?.relocalize();
+    this.eng?.relocalize();
+    this.syncSettingsUI();
+  }
+
   dispose(): void {
+    this.offLocaleChange?.();
     this.abort.abort();
     cancelAnimationFrame(this.rafId);
     this.input?.detach();

@@ -10,7 +10,22 @@ import type { Mode } from '../core/screens';
 import type { FeedKind } from '../core/events';
 import { damageBearing } from '../core/bearing';
 import { FIXED_DT } from '../core/loop';
+import { rgbOf, STATE_COLORS } from '../render/palette';
+import { t, formatClock, formatNumber } from '../i18n/runtime';
 import { byId } from './dom';
+
+/** Colores de estado derivados del dueño único (src/render/palette.ts, espejo de
+ * tokens.css). El RGB desglosado compone los `rgba()` del minimapa sin repetir
+ * el hex; los literales se calculan una vez, fuera del camino caliente. */
+const [OK_R, OK_G, OK_B] = rgbOf(STATE_COLORS.ok);
+const MINT_FADE = `rgba(${OK_R},${OK_G},${OK_B},0.16)`;
+
+/** Siluetas de arma para el bloque de munición (viewBox 64×24), leídas de las mismas proporciones del viewmodel. */
+export const WEAPON_ICON: Record<number, string> = {
+  [WEAPON.sidearm]: 'M18 6h30l2 2v4H38l-2 2h-6l-3 8h-7l3-9-6-1V8z',
+  [WEAPON.carbine]: 'M2 9h8V7h22l2-3h8l1 3h14v3h5v3H44l-3 2h-7l-2 7h-7l2-7h-6l-4 4H8l4-5H2z',
+  [WEAPON.shotgun]: 'M1 8h40l2-2h10l1 2h9v4H44l-4 2H29l-3 8h-7l3-8h-8l-6 5H2l6-6H1z',
+};
 
 export const WEAPON_SHORT: Record<number, string> = {
   [WEAPON.sidearm]: 'PB-01',
@@ -33,26 +48,15 @@ export interface MatchView {
   unlockedWeapons: readonly number[];
 }
 
-function thousands(value: number): string {
-  const rounded = Math.max(0, Math.round(value));
-  return rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-}
-
-function clock(seconds: number): string {
-  const clamped = Math.max(0, seconds);
-  const m = Math.floor(clamped / 60);
-  const s = Math.floor(clamped % 60);
-  return `${m}:${s.toString().padStart(2, '0')}`;
-}
-
+/** Rótulo del modo para el kicker del HUD; el catálogo arma la frase. */
 function modeLabel(view: MatchView): string {
   switch (view.mode) {
     case 'run':
-      return 'misión';
+      return t('hud.modeRun');
     case 'overflow':
-      return 'overflow · ARGOS inunda el sector';
+      return t('hud.modeOverflow');
     case 'daily':
-      return `protocolo diario · ${view.dateKey} · ${MUTATOR_LABEL[view.mutator]}`;
+      return t('hud.modeDailyFmt', { date: view.dateKey, mutator: MUTATOR_LABEL[view.mutator] });
     case 'practice':
       return ''; // The sector kicker already identifies the simulator.
   }
@@ -63,6 +67,32 @@ interface FeedEntry {
   el: HTMLElement;
 }
 
+/** Forma del marcador del minimapa por tipo: scout círculo, centinela cuadrado, interceptor triángulo. */
+export function traceEnemyMarker(
+  ctx: Pick<CanvasRenderingContext2D, 'arc' | 'rect' | 'moveTo' | 'lineTo' | 'closePath'>,
+  kind: number,
+  x: number,
+  y: number,
+): void {
+  const r = 2.4;
+  if (kind === 1) {
+    ctx.rect(x - r, y - r, r * 2, r * 2);
+  } else if (kind === 2) {
+    ctx.moveTo(x, y - r - 0.6);
+    ctx.lineTo(x + r + 0.4, y + r);
+    ctx.lineTo(x - r - 0.4, y + r);
+    ctx.closePath();
+  } else {
+    ctx.arc(x, y, 1.9, 0, Math.PI * 2);
+  }
+}
+
+/** Opacidad del destello de daño. Reducido: pico bajo y sin cambios bruscos (WCAG 2.3.1/2.3.3). */
+export function damageFlashAlpha(damageAge: number, reduced: boolean): number {
+  const fade = Math.max(0, 1 - damageAge / 0.6);
+  return fade * (reduced ? 0.25 : 0.9);
+}
+
 export class Hud {
   private wave = byId('hud-wave');
   private waveTotal = byId('hud-wave-total');
@@ -71,6 +101,7 @@ export class Hud {
   private sectorName = byId('hud-sector-name');
   private mode = byId('hud-mode');
   private score = byId('hud-score');
+  private nodesTrack = byId('hud-nodes');
   private objectiveLine = byId('hud-objective-line');
   private timeLabel = byId('hud-time-label');
   private time = byId('hud-time');
@@ -82,9 +113,12 @@ export class Hud {
   private ammo = byId('hud-ammo');
   private reserve = byId('hud-reserve');
   private weaponName = byId('hud-weapon');
+  private weaponIcon = byId('hud-weapon-icon');
   private slots = Array.from(document.querySelectorAll<HTMLElement>('#hud-slots .slot'));
   private reloadBar = byId('hud-reload-bar');
   private reloadHint = byId('hud-reload-hint');
+  private reduceFlashes = false;
+  private vitals = document.querySelector<HTMLElement>('.vitals');
   private ammoBlock = document.querySelector<HTMLElement>('.ammo');
   private crosshair = byId('crosshair');
   private hitMarker = byId('hit-marker');
@@ -127,7 +161,7 @@ export class Hud {
     const mode = modeLabel(view);
     this.mode.textContent = mode;
     this.mode.hidden = mode === '';
-    this.timeLabel.textContent = view.mode === 'run' || view.mode === 'daily' ? 'restante' : 'transcurrido';
+    this.timeLabel.textContent = view.mode === 'run' || view.mode === 'daily' ? t('hud.timeLeft') : t('hud.timeElapsed');
     for (const slot of this.slots) {
       const weapon = Number(slot.dataset.weapon);
       slot.classList.toggle('is-locked', !view.unlockedWeapons.includes(weapon));
@@ -136,6 +170,17 @@ export class Hud {
 
   setMap(map: MapData): void {
     this.map = map;
+  }
+
+  /** Re-aplica los rótulos del idioma activo a la partida en curso; el resto
+   *  de valores dinámicos se reescribe en el primer frame siguiente. */
+  relocalize(): void {
+    if (!this.view) return;
+    this.setMatch(this.view);
+  }
+
+  setReduceFlashes(reduced: boolean): void {
+    this.reduceFlashes = reduced;
   }
 
   reset(): void {
@@ -167,11 +212,11 @@ export class Hud {
       this.waveBar.style.width = `${Math.round(ratio * 100)}%`;
     });
     this.set('score', Math.round(state.score), () => {
-      this.score.textContent = thousands(state.score);
+      this.score.textContent = formatNumber(state.score);
     });
     const shownTime = timed ? state.timeLeft : state.timeElapsed;
-    this.set('time', clock(shownTime), () => {
-      this.time.textContent = clock(shownTime);
+    this.set('time', formatClock(shownTime), () => {
+      this.time.textContent = formatClock(shownTime);
     });
     this.set('remaining', state.enemiesRemaining, () => {
       this.remaining.textContent = String(state.enemiesRemaining);
@@ -179,13 +224,22 @@ export class Hud {
 
     const objectiveText =
       state.phase === PHASE.extraction
-        ? 'sostené la posición hasta la extracción'
+        ? t('hud.objectiveExtract')
         : this.view?.mode === 'overflow' && state.nodesActive >= MAX_NODES
-          ? 'terminales aseguradas · resistí'
-          : `reactivá una terminal (${state.nodesActive}/${MAX_NODES})`;
+          ? t('hud.objectiveOverflow')
+          : t('hud.objectiveNodes');
     this.set('objLine', objectiveText, () => {
       this.objectiveLine.textContent = objectiveText;
     });
+    // Una sola representación visual del progreso (la fila de barras); el conteo
+    // exacto vive en el nombre accesible de esa fila, no repetido en pantalla.
+    this.set(
+      'nodesLabel',
+      `${state.nodesActive}/${MAX_NODES}`,
+      () => {
+        this.nodesTrack.setAttribute('aria-label', t('hud.nodesAriaFmt', { active: state.nodesActive, total: MAX_NODES }));
+      },
+    );
 
     for (let i = 0; i < this.nodes.length; i += 1) {
       const node = state.node(i);
@@ -213,6 +267,7 @@ export class Hud {
       this.hpBar.style.width = `${(hp / Math.max(1, state.hpMax)) * 100}%`;
       const low = hp / Math.max(1, state.hpMax) < 0.32;
       this.hpBar.style.background = low ? 'var(--danger)' : 'var(--primary)';
+      this.vitals?.classList.toggle('is-low', low);
     });
 
     const ammo = Math.max(0, Math.round(state.ammo));
@@ -226,6 +281,7 @@ export class Hud {
     });
     this.set('weapon', state.weapon, () => {
       this.weaponName.textContent = WEAPON_SHORT[state.weapon] ?? WEAPON_SHORT[WEAPON.sidearm];
+      this.weaponIcon.setAttribute('d', WEAPON_ICON[state.weapon] ?? WEAPON_ICON[WEAPON.sidearm]);
       for (const slot of this.slots) {
         slot.classList.toggle('is-active', Number(slot.dataset.weapon) === state.weapon);
       }
@@ -234,11 +290,11 @@ export class Hud {
       this.reloadBar.style.width = `${Math.round(state.reloadProgress * 100)}%`;
     });
     const hint = state.reloading
-      ? 'recargando'
+      ? t('hud.reloading')
       : ammo === 0
         ? usingTouch
-          ? 'tocá ⟳'
-          : 'R para recargar'
+          ? t('hud.reloadTouch')
+          : t('hud.reloadKey')
         : '';
     this.set('hint', hint, () => {
       this.reloadHint.textContent = hint;
@@ -249,7 +305,7 @@ export class Hud {
       this.crosshair.style.setProperty('--gap', `${gap}px`);
     });
 
-    const damageAlpha = Math.max(0, 1 - state.damageAge / 0.6) * 0.9;
+    const damageAlpha = damageFlashAlpha(state.damageAge, this.reduceFlashes);
     this.set('damage', Math.round(damageAlpha * 20), () => {
       this.damageFlash.style.opacity = String(damageAlpha.toFixed(2));
     });
@@ -359,29 +415,36 @@ export class Hud {
     for (let i = 0; i < nodes.length; i += 1) {
       const node = nodes[i];
       const live = state.node(i);
-      ctx.fillStyle = live.active ? '#5ce08b' : 'rgba(150,170,186,0.75)';
-      ctx.fillRect(node.x * scale - 2, node.z * scale - 2, 4, 4);
+      // Forma además de color: activo = cuadrado lleno, pendiente = cuadrado hueco.
+      if (live.active) {
+        ctx.fillStyle = STATE_COLORS.ok;
+        ctx.fillRect(node.x * scale - 2, node.z * scale - 2, 4, 4);
+      } else {
+        ctx.strokeStyle = 'rgba(150,170,186,0.9)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(node.x * scale - 2, node.z * scale - 2, 4, 4);
+      }
     }
 
     for (let i = 0; i < 32; i += 1) {
       const enemy = state.enemy(i);
       if (enemy.state === ENEMY_STATE.dead) continue;
-      ctx.fillStyle = enemy.kind === 1 ? '#ffce6b' : '#ff5b6b';
+      ctx.fillStyle = enemy.kind === 1 ? STATE_COLORS.warning : STATE_COLORS.danger;
       ctx.beginPath();
-      ctx.arc(enemy.x * scale, enemy.z * scale, 1.9, 0, Math.PI * 2);
+      traceEnemyMarker(ctx, enemy.kind, enemy.x * scale, enemy.z * scale);
       ctx.fill();
     }
     ctx.restore();
 
     ctx.save();
     ctx.translate(size / 2, size / 2);
-    ctx.fillStyle = 'rgba(92,224,139,0.16)';
+    ctx.fillStyle = MINT_FADE;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.arc(0, 0, size * 0.42, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#5ce08b';
+    ctx.fillStyle = STATE_COLORS.ok;
     ctx.beginPath();
     ctx.moveTo(0, -5);
     ctx.lineTo(3.4, 4);

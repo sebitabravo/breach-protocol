@@ -2,7 +2,7 @@
  * Enlaza los controles de ajustes (pausa y calibración) con `Settings`. No guarda
  * nada: reporta cambios como parches y se resincroniza desde el estado real.
  */
-import type { Quality, Settings } from '../core/settings';
+import { GFX_EFFECTS, type GfxOverride, type Quality, type Settings } from '../core/settings';
 import { byId } from './dom';
 
 export interface SettingsFormHooks {
@@ -22,6 +22,15 @@ type Field = HTMLInputElement | HTMLSelectElement;
 
 function field(id: string): Field | null {
   return document.getElementById(id) as Field | null;
+}
+
+/** El deslizador de ajustes solo toca la sensibilidad del dispositivo en uso. */
+export function sensitivityPatch(usingTouch: boolean, value: number): Partial<Settings> {
+  return usingTouch ? { sensitivityTouch: value } : { sensitivityMouse: value };
+}
+
+export function sensitivityOf(settings: Settings, usingTouch: boolean): number {
+  return usingTouch ? settings.sensitivityTouch : settings.sensitivityMouse;
 }
 
 function isChecked(node: Field): boolean {
@@ -57,22 +66,26 @@ export class SettingsForm {
 
     bind('set-quality', (node) => this.hooks.onPatch({ quality: node.value as Quality }));
     bind('set-motion', (node) => this.hooks.onPatch({ reduceMotion: isChecked(node) }));
+    bind('set-flashes', (node) => this.hooks.onPatch({ reduceFlashes: isChecked(node) }));
     bind('set-telemetry', (node) => this.hooks.onTelemetry(isChecked(node)));
     bind('set-audio', (node) => this.hooks.onPatch({ audioEnabled: isChecked(node) }));
     bind('set-volume', (node) => this.hooks.onPatch({ volume: Number(node.value) }));
+    bind('set-sfx', (node) => this.hooks.onPatch({ sfxVolume: Number(node.value) }));
+    bind('set-ui', (node) => this.hooks.onPatch({ uiVolume: Number(node.value) }));
     bind('set-sens', (node) => {
-      const value = Number(node.value);
-      this.hooks.onPatch({ sensitivityMouse: value, sensitivityTouch: value });
+      this.hooks.onPatch(sensitivityPatch(this.hooks.usingTouch(), Number(node.value)));
     });
     bind('set-invert', (node) => this.hooks.onPatch({ invertY: isChecked(node) }));
     bind('set-hud', (node) => this.hooks.onPatch({ hudScale: Number(node.value) }));
     bind('set-handed', (node) => this.hooks.onPatch({ handedness: isChecked(node) ? 'left' : 'right' }));
     bind('set-autoreload', (node) => this.hooks.onPatch({ autoReload: isChecked(node) }));
     bind('set-aimassist', (node) => this.hooks.onPatch({ aimAssistTouch: isChecked(node) }));
+    for (const effect of GFX_EFFECTS) {
+      bind(`set-gfx-${effect}`, (node) => this.hooks.onPatch({ [`gfx${effect[0].toUpperCase()}${effect.slice(1)}`]: node.value as GfxOverride }));
+    }
 
     bind('calib-sens', (node) => {
-      const value = Number(node.value);
-      this.hooks.onPatch(this.hooks.usingTouch() ? { sensitivityTouch: value } : { sensitivityMouse: value });
+      this.hooks.onPatch(sensitivityPatch(this.hooks.usingTouch(), Number(node.value)));
     });
     bind('calib-invert', (node) => this.hooks.onPatch({ invertY: isChecked(node) }));
     bind('calib-autoreload', (node) => this.hooks.onPatch({ autoReload: isChecked(node) }));
@@ -97,27 +110,38 @@ export class SettingsForm {
       if (node instanceof HTMLInputElement && node.type === 'checkbox') node.checked = Boolean(value);
       else node.value = String(value);
     };
-    const calibSens = view.usingTouch ? settings.sensitivityTouch : settings.sensitivityMouse;
+    const calibSens = sensitivityOf(settings, view.usingTouch);
 
     set('set-quality', settings.quality);
     set('set-motion', settings.reduceMotion);
+    set('set-flashes', settings.reduceFlashes);
     set('set-telemetry', view.telemetry);
     set('set-audio', settings.audioEnabled);
     set('set-volume', settings.volume);
-    set('set-sens', settings.sensitivityMouse);
+    set('set-sfx', settings.sfxVolume);
+    set('set-ui', settings.uiVolume);
+    set('set-sens', calibSens);
     set('set-invert', settings.invertY);
     set('set-hud', settings.hudScale);
     set('set-handed', settings.handedness === 'left');
     set('set-autoreload', settings.autoReload);
     set('set-aimassist', settings.aimAssistTouch);
+    for (const effect of GFX_EFFECTS) {
+      const key = `gfx${effect[0].toUpperCase()}${effect.slice(1)}` as keyof Settings;
+      set(`set-gfx-${effect}`, settings[key]);
+    }
+    // Los rótulos del grupo gráfico viven en el catálogo de i18n y se aplican
+    // declarativamente (data-i18n / data-i18n en las options); no hay mapa local.
     set('calib-sens', calibSens);
     set('calib-invert', settings.invertY);
     set('calib-autoreload', settings.autoReload);
     set('calib-aimassist', settings.aimAssistTouch);
 
     byId('calib-sens-val').textContent = `${calibSens.toFixed(2)}×`;
-    byId('set-sens-val').textContent = `${settings.sensitivityMouse.toFixed(2)}×`;
+    byId('set-sens-val').textContent = `${calibSens.toFixed(2)}×`;
     byId('set-volume-val').textContent = `${Math.round(settings.volume * 100)}%`;
+    byId('set-sfx-val').textContent = `${Math.round(settings.sfxVolume * 100)}%`;
+    byId('set-ui-val').textContent = `${Math.round(settings.uiVolume * 100)}%`;
     byId('set-hud-val').textContent = `${Math.round(settings.hudScale * 100)}%`;
     byId('gfx-detail').textContent = view.gfxDetail;
 
