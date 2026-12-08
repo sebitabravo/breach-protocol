@@ -168,6 +168,9 @@ describe('1 · paridad de claves entre locales — owner: src/i18n/catalog.ts', 
       'board.overflowLabel', // 'overflow'
       'eng.metricPostfx', // 'postfx'
       'fallback.aria', // 'Error' — misma palabra en ambos idiomas
+      'pause.frameRate30', // '30'
+      'pause.frameRate60', // '60'
+      'pause.frameRate120', // '120'
     ]);
     const accidental = Object.entries(EN as Record<string, string>)
       .filter(([key, value]) => value === (ES as Record<string, string>)[key] && !deliberatelyIdentical.has(key))

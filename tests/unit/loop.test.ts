@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIXED_DT, FixedStepLoop, MAX_FRAME_DT, MAX_STEPS } from '../../src/core/loop';
+import { FIXED_DT, FRAME_RATES, FramePacer, FixedStepLoop, MAX_FRAME_DT, MAX_STEPS, frameIntervalMs } from '../../src/core/loop';
 
 describe('FixedStepLoop', () => {
   it('uses the 60 Hz defaults', () => {
@@ -66,6 +66,37 @@ describe('FixedStepLoop', () => {
     const loop = new FixedStepLoop();
     const result = loop.advance(-1);
     expect(result).toEqual({ steps: 0, alpha: 0, dropped: 0 });
+  });
+
+  it('a 60 Hz cap draws every 16.7 ms frame and a 30 Hz cap draws every other one', () => {
+    const pacer = new FramePacer();
+    const frame = 1000 / 60;
+    let drawn = 0;
+    for (let i = 0; i < 60; i += 1) if (pacer.present(frame, '60')) drawn += 1;
+    expect(drawn).toBe(60);
+
+    const half = new FramePacer();
+    drawn = 0;
+    for (let i = 0; i < 60; i += 1) if (half.present(frame, '30')) drawn += 1;
+    expect(drawn).toBe(30);
+  });
+
+  it('a 120 Hz monitor with a 60 cap draws one frame and skips the next', () => {
+    const pacer = new FramePacer();
+    const frame = 1000 / 120;
+    const draws = [pacer.present(frame, '60'), pacer.present(frame, '60'), pacer.present(frame, '60'), pacer.present(frame, '60')];
+    expect(draws).toEqual([true, false, true, false]);
+  });
+
+  it('unlimited draws every callback, and a hostile gap does not burst extra draws', () => {
+    const pacer = new FramePacer();
+    expect(pacer.present(1, 'unlimited')).toBe(true);
+    expect(pacer.present(1, 'unlimited')).toBe(true);
+    expect(frameIntervalMs('unlimited')).toBe(0);
+    expect(FRAME_RATES).toEqual(['30', '60', '120', 'unlimited']);
+    const capped = new FramePacer();
+    expect(capped.present(100, '60')).toBe(true);
+    expect(capped.present(1, '60')).toBe(false);
   });
 
   it('reset clears pending time', () => {

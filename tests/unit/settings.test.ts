@@ -73,17 +73,19 @@ describe('settings', () => {
   });
 
   it('rejects unknown enum values with the default', () => {
-    const weird = sanitize({ locale: 'fr', quality: 'ultra', handedness: 'center' });
+    const weird = sanitize({ locale: 'fr', quality: 'ultra', handedness: 'center', frameRate: '240' });
     expect(weird.locale).toBe(DEFAULT_SETTINGS.locale);
     expect(weird.quality).toBe(DEFAULT_SETTINGS.quality);
     expect(weird.handedness).toBe(DEFAULT_SETTINGS.handedness);
+    expect(weird.frameRate).toBe('60');
   });
 
   it('accepts valid stored values', () => {
-    const clean = sanitize({ locale: 'en', quality: 'high', invertY: true });
+    const clean = sanitize({ locale: 'en', quality: 'high', invertY: true, frameRate: 'unlimited' });
     expect(clean.locale).toBe('en');
     expect(clean.quality).toBe('high');
     expect(clean.invertY).toBe(true);
+    expect(clean.frameRate).toBe('unlimited');
   });
 
   it('migrates a v1 payload keeping known values and defaulting the new ones', () => {
@@ -102,6 +104,7 @@ describe('settings', () => {
     // Fields that did not exist in v1 inherit defaults.
     expect(migrated.sensitivityTouch).toBe(DEFAULT_SETTINGS.sensitivityTouch);
     expect(migrated.handedness).toBe(DEFAULT_SETTINGS.handedness);
+    expect(migrated.frameRate).toBe('60');
     expect(migrated.telemetry).toBe(DEFAULT_SETTINGS.telemetry);
   });
 

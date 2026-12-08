@@ -34,7 +34,7 @@ import {
   type BootCapability,
   type BootProbes,
 } from './boot';
-import { FIXED_DT, FixedStepLoop } from './loop';
+import { FIXED_DT, FixedStepLoop, FramePacer } from './loop';
 import { loadSettings, resetSettings, saveSettings, type Settings } from './settings';
 import { bestScore, saveScore, type RunResult } from './scores';
 import { buildRunResult, buildStartOptions } from './match';
@@ -193,6 +193,8 @@ export class GameApp {
   private events: WorldEvent[] = [];
   private lastNow = 0;
   private rafId = 0;
+  /** Tope de dibujo. No toca el acumulador de la simulación. */
+  private readonly pacer = new FramePacer();
   private finished = false;
   private preparingMatch = false;
   private wasmKib = 0;
@@ -848,6 +850,13 @@ export class GameApp {
         }
       }
 
+      // El tope salta el dibujo, no los ticks. La calidad ve el intervalo real
+      // del monitor: un tope de 30 no debe parecer un equipo lento.
+      if (!this.pacer.present(frameMs, this.settings.frameRate)) {
+        this.maybeAdaptQuality(frameMs, now);
+        return;
+      }
+
       const state = this.engine.state;
       this.events.length = 0;
       state.readEvents(this.lastSeq, this.events);
@@ -872,7 +881,7 @@ export class GameApp {
       this.observeTutorialFrame(state);
       if (state.phase === PHASE.win) this.finish(true);
       if (state.phase === PHASE.lose) this.finish(false);
-    } else {
+    } else if (this.pacer.present(frameMs, this.settings.frameRate)) {
       // The match cover used to borrow data-screen=boot, which made renderOrbit
       // return early. Keep that: don't draw under the cover, so the first arena
       // frame still finds shaders already linked.
@@ -881,7 +890,7 @@ export class GameApp {
     }
   };
 
-  private maybeAdaptQuality(frameMs: number, now: number, renderCpuMs: number): void {
+  private maybeAdaptQuality(frameMs: number, now: number, renderCpuMs?: number): void {
     const change = this.quality.sample(frameMs, now, renderCpuMs);
     if (change.changed && this.renderer) {
       this.renderer.setQuality(change.preset, this.dprCap());

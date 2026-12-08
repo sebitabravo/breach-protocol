@@ -10,6 +10,50 @@ export const FIXED_DT = 1 / 60;
 export const MAX_FRAME_DT = 0.1;
 export const MAX_STEPS = 5;
 
+/** Tope de presentación. La simulación no lo lee: sigue en `FIXED_DT`. */
+export const FRAME_RATES = ['30', '60', '120', 'unlimited'] as const;
+export type FrameRate = (typeof FRAME_RATES)[number];
+
+/** Milisegundos entre dibujos. `0` significa cada callback del navegador. */
+export function frameIntervalMs(rate: FrameRate): number {
+  if (rate === 'unlimited') return 0;
+  return 1000 / Number(rate);
+}
+
+/**
+ * Decide si este callback debe dibujar. El acumulador guarda el resto para que
+ * la tasa media sea el tope aunque el monitor no divida exacto (120 Hz con tope
+ * de 60 dibuja uno sí y uno no). Un hitch no dispara una ráfaga: sobra a lo
+ * sumo un intervalo.
+ */
+export class FramePacer {
+  private debt = 0;
+  private primed = false;
+  private rate: FrameRate = '60';
+
+  present(frameMs: number, rate: FrameRate): boolean {
+    if (rate !== this.rate) {
+      this.rate = rate;
+      this.debt = 0;
+      this.primed = false;
+    }
+    const cap = frameIntervalMs(rate);
+    if (cap === 0) return true;
+    if (!Number.isFinite(frameMs) || frameMs <= 0) return false;
+    // El primer callback de un tope siempre dibuja: cambiar a 30 no deja un frame en negro.
+    if (!this.primed) {
+      this.primed = true;
+      return true;
+    }
+    this.debt += frameMs;
+    if (this.debt + 0.05 < cap) return false;
+    this.debt -= cap;
+    // Un hitch largo no encola dibujos: el siguiente intervalo empieza de cero.
+    if (this.debt > cap) this.debt = 0;
+    return true;
+  }
+}
+
 export interface StepResult {
   steps: number;
   alpha: number;

@@ -2,7 +2,7 @@
  * Enlaza los controles de ajustes (pausa y calibración) con `Settings`. No guarda
  * nada: reporta cambios como parches y se resincroniza desde el estado real.
  */
-import { GFX_EFFECTS, type GfxOverride, type Quality, type Settings } from '../core/settings';
+import { GFX_EFFECTS, type FrameRate, type GfxOverride, type Quality, type Settings } from '../core/settings';
 import { byId } from './dom';
 
 export interface SettingsFormHooks {
@@ -65,6 +65,7 @@ export class SettingsForm {
     };
 
     bind('set-quality', (node) => this.hooks.onPatch({ quality: node.value as Quality }));
+    bind('set-fps', (node) => this.hooks.onPatch({ frameRate: node.value as FrameRate }));
     bind('set-motion', (node) => this.hooks.onPatch({ reduceMotion: isChecked(node) }));
     bind('set-flashes', (node) => this.hooks.onPatch({ reduceFlashes: isChecked(node) }));
     bind('set-telemetry', (node) => this.hooks.onTelemetry(isChecked(node)));
@@ -113,6 +114,7 @@ export class SettingsForm {
     const calibSens = sensitivityOf(settings, view.usingTouch);
 
     set('set-quality', settings.quality);
+    set('set-fps', settings.frameRate);
     set('set-motion', settings.reduceMotion);
     set('set-flashes', settings.reduceFlashes);
     set('set-telemetry', view.telemetry);

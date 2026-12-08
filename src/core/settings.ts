@@ -4,12 +4,14 @@
  * Any stored value is treated as hostile input: an unreadable blob, a partial
  * object, or a number outside its range must never break the boot.
  */
+import { FRAME_RATES, type FrameRate } from './loop';
 import { safeStorage } from './storage';
 
 export const SETTINGS_KEY = 'bp.settings';
 export const SETTINGS_VERSION = 3;
 
 export type Quality = 'auto' | 'low' | 'medium' | 'high';
+export type { FrameRate };
 export type Handedness = 'right' | 'left';
 export type Locale = 'es' | 'en';
 
@@ -40,6 +42,7 @@ export interface Settings {
   version: number;
   locale: Locale;
   quality: Quality;
+  frameRate: FrameRate;
   sensitivityMouse: number;
   sensitivityTouch: number;
   invertY: boolean;
@@ -69,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
   version: SETTINGS_VERSION,
   locale: 'es',
   quality: 'auto',
+  frameRate: '60',
   sensitivityMouse: 1,
   sensitivityTouch: 1,
   invertY: false,
@@ -119,6 +123,7 @@ export function sanitize(raw: unknown): Settings {
     version: SETTINGS_VERSION,
     locale: oneOf<Locale>(src.locale, ['es', 'en'], DEFAULT_SETTINGS.locale),
     quality: oneOf<Quality>(src.quality, ['auto', 'low', 'medium', 'high'], DEFAULT_SETTINGS.quality),
+    frameRate: oneOf<FrameRate>(src.frameRate, FRAME_RATES, DEFAULT_SETTINGS.frameRate),
     sensitivityMouse: num(src.sensitivityMouse, DEFAULT_SETTINGS.sensitivityMouse, 0.2, 3),
     sensitivityTouch: num(src.sensitivityTouch, DEFAULT_SETTINGS.sensitivityTouch, 0.2, 3),
     invertY: bool(src.invertY, DEFAULT_SETTINGS.invertY),

@@ -496,6 +496,16 @@
                     <option value="high" data-i18n="pause.qualityHigh">Alta</option>
                   </select>
                 </label>
+                <label class="field" for="set-fps">
+                  <span class="field__label" data-i18n="pause.frameRate">Cuadros</span>
+                  <select id="set-fps" class="select">
+                    <option value="30" data-i18n="pause.frameRate30">30</option>
+                    <option value="60" data-i18n="pause.frameRate60">60</option>
+                    <option value="120" data-i18n="pause.frameRate120">120</option>
+                    <option value="unlimited" data-i18n="pause.frameRateUnlimited">Sin tope</option>
+                  </select>
+                </label>
+                <p class="mono-dim" data-i18n="pause.frameRateNote">La simulación sigue a 60 por segundo. El tope solo decide cuántas veces se dibuja.</p>
                 <p class="mono-dim" id="gfx-group-label" data-i18n="pause.gfxGroup">Detalle por efecto (auto sigue a la calidad elegida)</p>
                 <label class="field" for="set-gfx-bloom">
                   <span class="field__label" id="gfx-label-bloom" data-i18n="pause.gfxBloom">Bloom</span>
