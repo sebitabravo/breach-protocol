@@ -1,7 +1,17 @@
 import { defineConfig, type Plugin } from 'vite';
 
-const base = '/';
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env;
+
+/** `/` en local y en CI. GitHub Pages del repo usa `/breach-protocol/`. */
+function siteBase(): string {
+  const raw = env?.BASE_PATH ?? '/';
+  if (!raw.startsWith('/') || !raw.endsWith('/')) {
+    throw new Error(`BASE_PATH debe empezar y terminar en / (recibí ${raw})`);
+  }
+  return raw;
+}
+
+const base = siteBase();
 
 /** Hint only the dynamic game entry; its renderer and Three.js stay off the shell path. */
 function preloadGame(): Plugin {

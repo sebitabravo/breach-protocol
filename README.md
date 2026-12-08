@@ -4,6 +4,8 @@ FPS arcade para un jugador que corre en el navegador sin plugins: **Three.js 0.1
 
 Eres el operador de contención 07. Reactiva los terminales de control para detener la purga y mantener con vida a las personas en criopreservación. ARGOS no se rebeló: está cumpliendo una orden de reducción de costos.
 
+Se juega en el navegador, sin instalar nada: <https://sebitabravo.github.io/breach-protocol/>. La partida local no usa el ranking.
+
 ![Vista de la arena con el HUD, el primer terminal señalado y la PB-01 en primer plano](docs/captures/sector-01-gameplay.webp)
 
 *Sector 01, inicio del simulador a 1280×720: se ven la ruta central, la cobertura y el marcador del primer terminal; el proyecto de prueba tiene entrada táctil habilitada.*
