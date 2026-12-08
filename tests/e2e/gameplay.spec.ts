@@ -62,6 +62,9 @@ for (const method of ['Backspace', 'button'] as const) {
       await page.keyboard.press('Backspace');
       await expect(page.locator('#toast')).toContainText('Retroceso otra vez');
       await expect(page.locator('#tutorial')).toBeVisible();
+      // La ventana de confirmación es de 2 s. El expect de arriba puede
+      // comerse ese plazo, así que se rearma y se confirma sin espera entre medias.
+      await page.keyboard.press('Backspace');
       await page.keyboard.press('Backspace');
     } else await page.getByRole('button', { name: 'Omitir tutorial' }).tap();
     const handoff = await expectTutorialHandoff(page, 'skipped');
