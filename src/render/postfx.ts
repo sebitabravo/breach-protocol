@@ -27,13 +27,14 @@ export interface PostPlan {
  * Derivación de postprocesado por preset. `bloom` acepta el override del
  * jugador (auto = derivación del preset: medium y high con bloom, low sin
  * composer). El MSAA es del preset y se mantiene aunque se apague el bloom:
- * medium/high conservan el composer (RenderPass → grade con tone map/sRGB y 4× MSAA) y
- * solo se retira el pase de bloom; `on` en low crea composer con 0 muestras.
+ * medium conserva 4× MSAA. high baja a 2×: el resolve de 4 muestras en HalfFloat
+ * era el relleno que hacía perder un vsync al subir el presupuesto de píxeles.
+ * `on` en low crea composer con 0 muestras.
  */
 export function postPlan(name: QualityName, bloom: GfxOverride = 'auto'): PostPlan {
   return {
     bloom: bloom === 'auto' ? name !== 'low' : bloom === 'on',
-    msaaSamples: name === 'low' ? 0 : 4,
+    msaaSamples: name === 'low' ? 0 : name === 'high' ? 2 : 4,
   };
 }
 

@@ -4,9 +4,9 @@ import { PLAY_PIXEL_BUDGET, PRESETS, playPixelRatio } from '../../src/render/pre
 const pixels = (dpr: number, w: number, h: number) => dpr * dpr * w * h;
 
 describe('playPixelRatio', () => {
-  it('keeps high at 1.26 MP because 1.8 MP missed the 4× MSAA frame tail on confirmation', () => {
+  it('keeps high at 1.40 MP: 4× MSAA at that size missed a vsync, 2× holds it', () => {
     const dpr = playPixelRatio(PRESETS.high, 1600, 900, Infinity, 2);
-    expect(pixels(dpr, 1600, 900)).toBeCloseTo(1_260_000);
+    expect(pixels(dpr, 1600, 900)).toBeCloseTo(1_400_000);
   });
 
   it('does not touch a small screen that already fits the budget', () => {

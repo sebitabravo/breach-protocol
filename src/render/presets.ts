@@ -21,11 +21,11 @@ export const PRESETS: Record<QualityName, QualityPreset> = {
 
 /**
  * Presupuesto de píxeles del drawing buffer por preset. Con el composer HalfFloat de `high`
- * (4× MSAA, bloom y grade), 1.8 MP pasó la sonda inicial pero perdió frames en dos corridas
- * completas aun sin el resolve de profundidad; 2.4 MP falló en el barrido. Se conserva 1.26 MP
- * (docs/PERFORMANCE_REPORT.md). La escala adaptativa queda disponible para otras cargas.
+ * (bloom y grade). Con 4× MSAA, 1.8 MP perdía frames y 1.40 MP dejaba un p99 de 32.6 ms.
+ * high usa 2× MSAA: a 1.40 MP el M3 sostiene 60 fps, p99 18.7 ms, y el target baja de
+ * ~58 MiB a ~32 MiB. La escala adaptativa sigue pudiendo recortar bajo carga.
  */
-export const PLAY_PIXEL_BUDGET: Record<QualityName, number> = { low: 154_000, medium: 540_000, high: 1_260_000 };
+export const PLAY_PIXEL_BUDGET: Record<QualityName, number> = { low: 154_000, medium: 540_000, high: 1_400_000 };
 
 /**
  * Tope duro de seguridad del factor adaptativo (T5b). El controlador de escala

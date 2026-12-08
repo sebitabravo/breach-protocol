@@ -23,8 +23,10 @@
   Enmendado: la cadena actual está en «Enmienda — output plegado en el grade».
 - Bloom solo en `medium` y `high`. `low` renderiza directo al canvas, sin
   composer. En auto sigue así; la excepción está en la enmienda.
-- MSAA 4× en el `WebGLRenderTarget` del composer (`samples: 4`, `HalfFloatType`).
-  El canvas nunca tiene antialias. `low` no tiene suavizado.
+- MSAA en el `WebGLRenderTarget` del composer (`HalfFloatType`). El canvas nunca
+  tiene antialias. `low` no tiene suavizado. `medium` queda en 4×. `high` queda
+  en 2×: a 1.40 MP, 4× dejaba un p99 de 32.6 ms en el M3 y 2× sostiene 60 fps
+  con p99 de 18.7 ms (`measure-frames`, 2026-12-08).
 - El composer se configura en cada `resize` y `setQuality`, con
   `setPixelRatio` explícito (el composer captura el pixel ratio al crearse).
   Al restaurar el contexto se reconstruye (`PostFx.rebuild`).

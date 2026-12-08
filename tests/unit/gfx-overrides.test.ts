@@ -73,10 +73,10 @@ describe('auto reproduces the pre-change derivation exactly', () => {
     }
   });
 
-  it('postPlan(name) keeps its pre-change shape by default: bloom off at low, on with 4× MSAA above', () => {
+  it('postPlan(name) keeps bloom off at low, 4× MSAA on medium and 2× on high', () => {
     expect(postPlan('low')).toEqual({ bloom: false, msaaSamples: 0 });
     expect(postPlan('medium')).toEqual({ bloom: true, msaaSamples: 4 });
-    expect(postPlan('high')).toEqual({ bloom: true, msaaSamples: 4 });
+    expect(postPlan('high')).toEqual({ bloom: true, msaaSamples: 2 });
   });
 });
 
@@ -88,11 +88,11 @@ describe('overrides never touch preset-owned numbers', () => {
     }
     expect(postPlan('low', 'auto').msaaSamples).toBe(0);
     expect(postPlan('medium', 'auto').msaaSamples).toBe(4);
-    expect(postPlan('high', 'auto').msaaSamples).toBe(4);
+    expect(postPlan('high', 'auto').msaaSamples).toBe(2);
   });
 
   it('pixel budgets keep their pre-change values', () => {
-    expect(PLAY_PIXEL_BUDGET).toEqual({ low: 154_000, medium: 540_000, high: 1_260_000 });
+    expect(PLAY_PIXEL_BUDGET).toEqual({ low: 154_000, medium: 540_000, high: 1_400_000 });
   });
 
   it('playPixelRatio is unaffected by the gfx override inputs (same args, same ratio)', () => {

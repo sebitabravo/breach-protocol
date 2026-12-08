@@ -7,12 +7,12 @@ describe('postPlan', () => {
     expect(postPlan('low')).toEqual({ bloom: false, msaaSamples: 0 });
   });
 
-  it('turns bloom on for medium and high, with 4× MSAA on the composer target', () => {
+  it('turns bloom on for medium and high; medium keeps 4× MSAA and high uses 2×', () => {
     expect(postPlan('medium')).toEqual({ bloom: true, msaaSamples: 4 });
-    expect(postPlan('high')).toEqual({ bloom: true, msaaSamples: 4 });
+    expect(postPlan('high')).toEqual({ bloom: true, msaaSamples: 2 });
   });
 
-  it('keeps three high bloom mips and grade with a color-only 4× scene resolve and no fullscreen depth', () => {
+  it('keeps three high bloom mips and grade with a color-only 2× scene resolve and no fullscreen depth', () => {
     const world = new THREE.Scene();
     const draws: { world: boolean; samples: number; screen?: boolean; depth?: boolean; resolveDepth?: boolean; material?: string }[] = [];
     let target: THREE.WebGLRenderTarget | null = null;
@@ -40,7 +40,7 @@ describe('postPlan', () => {
         draws.length = 0;
         fx.render(frame);
         expect(draws.filter((draw) => draw.samples > 0)).toEqual([
-          { world: true, samples: 4, screen: false, depth: true, resolveDepth: false, material: undefined },
+          { world: true, samples: 2, screen: false, depth: true, resolveDepth: false, material: undefined },
         ]);
         // Grade is the last pass and writes the screen. Output is folded in, not a second quad.
         expect(draws.at(-1)).toMatchObject({ material: 'CinematicGrade', screen: true });
