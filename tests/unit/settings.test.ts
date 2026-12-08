@@ -165,6 +165,21 @@ describe('reduceFlashes', () => {
   });
 });
 
+describe('access accommodations', () => {
+  it('keeps aim-hold and standard colors unless the player chooses otherwise', () => {
+    expect(sanitize({}).adsToggle).toBe(false);
+    expect(sanitize({}).colorVision).toBe('off');
+    expect(sanitize({ adsToggle: true, colorVision: 'redGreen' })).toMatchObject({
+      adsToggle: true,
+      colorVision: 'redGreen',
+    });
+    expect(sanitize({ adsToggle: 'yes', colorVision: 'mono' })).toMatchObject({
+      adsToggle: false,
+      colorVision: 'off',
+    });
+  });
+});
+
 describe('volume channels', () => {
   it('adds effects and interface channels at full level without touching the master volume', () => {
     const migrated = migrate({ version: 2, volume: 0.4 });

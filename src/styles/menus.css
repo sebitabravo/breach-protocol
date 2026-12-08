@@ -238,6 +238,29 @@
   background: var(--fill);
 }
 
+.menu__flash {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dist);
+  align-items: baseline;
+  margin-top: var(--dist-2);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+}
+
+.menu__flash-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .navitem--primary .navitem__label {
   color: var(--state-ok);
 }

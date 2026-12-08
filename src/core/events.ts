@@ -69,7 +69,9 @@ export function effectsOf(event: WorldEvent): EventEffects {
       return { sounds: ['reload'], feed: [] };
     case EVT.reloadEnd:
       // b=1 es una recarga completa; b=0 es el cambio de arma, que no suena como recarga.
-      return event.b >= 1 ? { sounds: ['reloadEnd'], feed: [] } : NO_EFFECTS;
+      return event.b >= 1
+        ? { sounds: ['reloadEnd'], feed: [{ text: 'cargador listo', kind: 'plain' }] }
+        : NO_EFFECTS;
     case EVT.emptyMag:
       return { sounds: ['empty'], feed: [] };
     case EVT.win:
