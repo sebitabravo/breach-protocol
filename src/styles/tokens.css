@@ -140,3 +140,25 @@
   --danger: #c92f3f;
   --warning: #8a5200;
 }
+
+/* Paleta del HUD. No es un filtro del mundo: solo cambia el rojo y el verde
+   de la interfaz, que es donde se confunden. */
+#app[data-cvd="redGreen"] {
+  --state-ok: #ffce6b;
+  --danger: #8ec5ff;
+}
+
+#app[data-cvd="blueYellow"] {
+  --state-ok: #ff5b6b;
+  --danger: #d7a2ff;
+}
+
+:root[data-theme="light"] #app[data-cvd="redGreen"] {
+  --state-ok: #8a5200;
+  --danger: #0b3f91;
+}
+
+:root[data-theme="light"] #app[data-cvd="blueYellow"] {
+  --state-ok: #c92f3f;
+  --danger: #5a2d82;
+}

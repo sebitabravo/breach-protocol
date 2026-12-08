@@ -16,6 +16,7 @@ import { BootView, webgl2Supported } from '../ui/boot-view';
 import { renderResult } from '../ui/results';
 import { SettingsForm, type SettingsView } from '../ui/settings-form';
 import { byId } from '../ui/dom';
+import { trapModalTab } from '../ui/focus-trap';
 import { recommendedSector, renderBriefing, renderMenu, renderSectorCards } from '../ui/campaign-view';
 import { renderBoardLoading, renderBoardPanel, renderBoardRows, boardLabel, type BoardPanel } from '../ui/board-view';
 import { renderTutorial, renderTutorialHandoff } from '../ui/tutorial-view';
@@ -393,6 +394,7 @@ export class GameApp {
 
   /** Aplica el estado del flujo al DOM: pantalla visible, foco y puntero. */
   private apply(): void {
+    this.syncFlashWarning();
     const flow = this.flow;
     const screen = flow.screen;
     if (screen === 'tutorial-handoff') renderTutorialHandoff(flow.outcome, flow.elapsedSeconds);
@@ -1012,6 +1014,11 @@ export class GameApp {
 
     this.app.addEventListener('pointerdown', () => this.audio.unlock(), { passive: true, signal });
     this.app.addEventListener('keydown', () => this.audio.unlock(), { passive: true, signal });
+    this.app.addEventListener('keydown', (event) => {
+      if (this.flow.screen !== 'pause') return;
+      const dialog = this.app.querySelector<HTMLElement>('#screen-pause');
+      if (dialog) trapModalTab(event, dialog);
+    }, { signal });
   }
 
   private activateControl(control: HTMLElement): void {
@@ -1061,6 +1068,10 @@ export class GameApp {
         break;
       case 'practice':
         await this.startMatch('practice', 0);
+        break;
+      case 'reduce-flashes':
+        this.updateSettings({ reduceFlashes: true });
+        this.syncFlashWarning();
         break;
       case 'play':
         // P4: Jugar entra directo a la arena del sector recomendado; el sector es
@@ -1187,6 +1198,11 @@ export class GameApp {
   // ---------------------------------------------------------------- settings
 
   /** Aplica un parche de ajustes, lo persiste y resincroniza todos los controles. */
+  private syncFlashWarning(): void {
+    const note = this.app.querySelector<HTMLElement>('#menu-flash');
+    if (note) note.hidden = this.settings.reduceFlashes;
+  }
+
   private updateSettings(patch: Partial<Settings>): void {
     this.settings = { ...this.settings, ...patch };
     if (patch.audioEnabled !== undefined) this.audio.unlock();

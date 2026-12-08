@@ -22,6 +22,24 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+describe('color-vision HUD pairs stay at 4.5:1', () => {
+  const pairs = [
+    ['#ffce6b', '#000000'],
+    ['#8ec5ff', '#000000'],
+    ['#ff5b6b', '#000000'],
+    ['#d7a2ff', '#000000'],
+    ['#8a5200', '#ffffff'],
+    ['#0b3f91', '#ffffff'],
+    ['#c92f3f', '#ffffff'],
+    ['#5a2d82', '#ffffff'],
+  ] as const;
+  for (const [ink, paper] of pairs) {
+    it(`${ink} on ${paper}`, () => {
+      expect(contrast(ink, paper)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
+
 describe('text tokens meet WCAG 1.4.3 (4.5:1) on the surfaces they sit on', () => {
   const surfaces = ['bg', 'surface-1', 'surface-2'];
   for (const text of ['text', 'muted', 'subtle', 'primary', 'danger']) {

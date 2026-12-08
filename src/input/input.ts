@@ -14,6 +14,12 @@ const MOUSE_RAD_PER_PX = 0.0021;
 const TOUCH_RAD_PER_PX = 0.0034;
 const STICK_RADIUS = 52;
 
+/** Mantener sigue al dedo. Alternar invierte al pulsar y no suelta al levantar. */
+export function nextAdsHeld(held: boolean, toggle: boolean, down: boolean): boolean {
+  if (toggle) return down ? !held : held;
+  return down;
+}
+
 export interface InputHooks {
   onPause(): void;
   onEngineering(): void;
@@ -333,7 +339,7 @@ export class InputManager {
         this.fireHeld = true;
         this.firePressed = true;
       } else if (event.button === 2) {
-        this.adsHeld = true;
+        this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, true);
       }
       if (!this.pointerLocked) {
         void this.requestPointerLock();
@@ -387,7 +393,9 @@ export class InputManager {
 
   private onWindowPointerUp = (event: PointerEvent): void => {
     if (event.pointerType === 'mouse' && event.button === 0) this.fireHeld = false;
-    if (event.pointerType === 'mouse' && event.button === 2) this.adsHeld = false;
+    if (event.pointerType === 'mouse' && event.button === 2) {
+      this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, false);
+    }
     const button = this.tapPointers.get(event.pointerId);
     if (button) {
       this.tapPointers.delete(event.pointerId);
@@ -446,7 +454,7 @@ export class InputManager {
       control.removeEventListener('lostpointercapture', release);
       if (kind === 'fire') this.touchFire = false;
       if (kind === 'interact') this.touchInteract = false;
-      if (kind === 'ads') this.adsHeld = false;
+      if (kind === 'ads') this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, false);
     };
     control.classList.add('is-down');
     control.setPointerCapture(event.pointerId);
@@ -458,7 +466,7 @@ export class InputManager {
       this.touchFire = true;
       this.firePressed = true;
     } else if (kind === 'interact') this.touchInteract = true;
-    else this.adsHeld = true;
+    else this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, true);
   };
 
   private onTouchLayerClick = (event: MouseEvent): void => {

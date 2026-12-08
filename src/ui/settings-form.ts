@@ -2,7 +2,7 @@
  * Enlaza los controles de ajustes (pausa y calibración) con `Settings`. No guarda
  * nada: reporta cambios como parches y se resincroniza desde el estado real.
  */
-import { GFX_EFFECTS, type FrameRate, type GfxOverride, type Quality, type Settings } from '../core/settings';
+import { GFX_EFFECTS, type ColorVision, type FrameRate, type GfxOverride, type Quality, type Settings } from '../core/settings';
 import { byId } from './dom';
 
 export interface SettingsFormHooks {
@@ -68,6 +68,8 @@ export class SettingsForm {
     bind('set-fps', (node) => this.hooks.onPatch({ frameRate: node.value as FrameRate }));
     bind('set-motion', (node) => this.hooks.onPatch({ reduceMotion: isChecked(node) }));
     bind('set-flashes', (node) => this.hooks.onPatch({ reduceFlashes: isChecked(node) }));
+    bind('set-ads-toggle', (node) => this.hooks.onPatch({ adsToggle: isChecked(node) }));
+    bind('set-cvd', (node) => this.hooks.onPatch({ colorVision: node.value as ColorVision }));
     bind('set-telemetry', (node) => this.hooks.onTelemetry(isChecked(node)));
     bind('set-audio', (node) => this.hooks.onPatch({ audioEnabled: isChecked(node) }));
     bind('set-volume', (node) => this.hooks.onPatch({ volume: Number(node.value) }));
@@ -117,6 +119,8 @@ export class SettingsForm {
     set('set-fps', settings.frameRate);
     set('set-motion', settings.reduceMotion);
     set('set-flashes', settings.reduceFlashes);
+    set('set-ads-toggle', settings.adsToggle);
+    set('set-cvd', settings.colorVision);
     set('set-telemetry', view.telemetry);
     set('set-audio', settings.audioEnabled);
     set('set-volume', settings.volume);

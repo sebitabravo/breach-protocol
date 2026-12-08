@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ArenaSurfaces, compressedFormatSupport, MAP_NAMES, MAP_SUFFIXES, textureUrl,
+import { applyFinishes } from '../../src/render/finishes';
+import { ArenaSurfaces, compressedFormatSupport, MAP_NAMES, MAP_SUFFIXES, SURFACE, textureUrl,
   TEXTURE_VARIANTS } from '../../src/render/surfaces';
 
 interface ManifestFile { name: string; suffix: string; encodeClass: string; bytes: number }
@@ -143,6 +144,55 @@ it('a material whose WebP fallback also fails leaves the untextured material, ne
   await flush();
   expect(surfaces.materials.map((m) => m.map)).toEqual(before);
   expect(notified).toBe(false);
+});
+
+it('wall and metal read occlusion from the ARM red channel on uv', async () => {
+  const textures = new Map<string, THREE.Texture>();
+  const surfaces = new ArenaSurfaces();
+  surfaces.load(fakeRenderer([]) as never, () => {}, {
+    loadTexture: (_suffix, url) => {
+      const texture = new THREE.Texture();
+      textures.set(url, texture);
+      return Promise.resolve(texture);
+    },
+  });
+  await flush();
+  const floorArm = textures.get(textureUrl('webp', 'floor', 'arm'));
+  const wallArm = textures.get(textureUrl('webp', 'wall', 'arm'));
+  const metalArm = textures.get(textureUrl('webp', 'metal', 'arm'));
+  const floor = surfaces.materials[SURFACE.floor];
+  const wall = surfaces.materials[SURFACE.concrete];
+  const metal = surfaces.materials[SURFACE.metal];
+  expect(floorArm?.channel).toBe(0);
+  expect(floor.aoMap).toBe(floorArm);
+  expect(floor.aoMapIntensity).toBe(0.38);
+  expect(floor.roughnessMap).toBeNull();
+  expect(floor.metalnessMap).toBeNull();
+  expect(wallArm?.channel).toBe(0);
+  expect(wall.aoMap).toBe(wallArm);
+  expect(wall.roughnessMap).toBe(wallArm);
+  expect(wall.metalnessMap).toBe(wallArm);
+  expect(wall.aoMapIntensity).toBe(0.38);
+  expect(wall.metalness).toBe(1);
+  expect(metalArm?.channel).toBe(0);
+  expect(metal.aoMap).toBe(metalArm);
+  expect(metal.roughnessMap).toBe(metalArm);
+  expect(metal.metalnessMap).toBe(metalArm);
+  expect(metal.metalness).toBe(0.66);
+});
+
+it('metal finishes scale occlusion with the same mask as the other maps', () => {
+  const material = new THREE.MeshStandardMaterial();
+  applyFinishes(material);
+  const shader = {
+    uniforms: {},
+    vertexShader: THREE.ShaderLib.standard.vertexShader,
+    fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+  };
+  material.onBeforeCompile(shader as never, undefined as never);
+  expect(shader.fragmentShader).toContain('aoMapIntensity * finishMap');
+  expect(shader.fragmentShader).not.toContain('#include <aomap_fragment>');
+  expect(material.customProgramCacheKey()).toBe('bp-industrial-finishes-ao');
 });
 
 it('every material map slot has both variants on disk', () => {

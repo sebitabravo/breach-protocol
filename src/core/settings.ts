@@ -14,6 +14,8 @@ export type Quality = 'auto' | 'low' | 'medium' | 'high';
 export type { FrameRate };
 export type Handedness = 'right' | 'left';
 export type Locale = 'es' | 'en';
+export const COLOR_VISIONS = ['off', 'redGreen', 'blueYellow'] as const;
+export type ColorVision = (typeof COLOR_VISIONS)[number];
 
 /** Estados por efecto: `auto` deriva del preset; on/off lo fuerzan. */
 export type GfxOverride = 'auto' | 'on' | 'off';
@@ -49,6 +51,10 @@ export interface Settings {
   handedness: Handedness;
   autoReload: boolean;
   aimAssistTouch: boolean;
+  /** El click derecho alterna el apuntado en vez de exigirlo mantenido. */
+  adsToggle: boolean;
+  /** Paleta del HUD para protanopia/deuteranopia o tritanopia. El mundo no se filtra. */
+  colorVision: ColorVision;
   reduceMotion: boolean;
   /** Atenúa los destellos de daño (fotosensibilidad). Independiente de reduceMotion, que también lo activa. */
   reduceFlashes: boolean;
@@ -79,6 +85,8 @@ export const DEFAULT_SETTINGS: Settings = {
   handedness: 'right',
   autoReload: true,
   aimAssistTouch: true,
+  adsToggle: false,
+  colorVision: 'off',
   reduceMotion: false,
   reduceFlashes: false,
   audioEnabled: true,
@@ -130,6 +138,8 @@ export function sanitize(raw: unknown): Settings {
     handedness: oneOf<Handedness>(src.handedness, ['right', 'left'], DEFAULT_SETTINGS.handedness),
     autoReload: bool(src.autoReload, DEFAULT_SETTINGS.autoReload),
     aimAssistTouch: bool(src.aimAssistTouch, DEFAULT_SETTINGS.aimAssistTouch),
+    adsToggle: bool(src.adsToggle, DEFAULT_SETTINGS.adsToggle),
+    colorVision: oneOf<ColorVision>(src.colorVision, COLOR_VISIONS, DEFAULT_SETTINGS.colorVision),
     reduceMotion: bool(src.reduceMotion, DEFAULT_SETTINGS.reduceMotion),
     reduceFlashes: bool(src.reduceFlashes, DEFAULT_SETTINGS.reduceFlashes),
     audioEnabled: bool(src.audioEnabled, DEFAULT_SETTINGS.audioEnabled),

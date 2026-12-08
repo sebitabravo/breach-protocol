@@ -32,6 +32,8 @@ export function applySettings(ctx: SettingsApplyContext, settings: Settings): vo
   document.documentElement.style.setProperty('--hud-scale', String(settings.hudScale));
   document.documentElement.dataset.theme = 'dark';
   ctx.app.dataset.hand = settings.handedness;
+  if (settings.colorVision === 'off') delete ctx.app.dataset.cvd;
+  else ctx.app.dataset.cvd = settings.colorVision;
   if (ctx.input?.usingTouch) ctx.app.classList.add('is-touch');
   ctx.objectiveMarker?.invalidate();
   applyMotionPreference(ctx, settings);
