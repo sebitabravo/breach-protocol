@@ -83,8 +83,14 @@ fn tampered_input_frame_verifies_to_a_different_run() {
     let decoded = bp_core::decode(&tampered).expect("the flip stays inside the BPL1 grammar");
     let verified = bp_core::run(&decoded).expect("the flipped log still re-simulates");
     let honest = bp_core::run_bytes(&log).expect("the honest log verifies");
-    assert_eq!(honest.score, live.score, "parity premise: the honest log scores what the live run scored");
-    assert_ne!(verified.hash, honest.hash, "the honest run is no longer what plays");
+    assert_eq!(
+        honest.score, live.score,
+        "parity premise: the honest log scores what the live run scored"
+    );
+    assert_ne!(
+        verified.hash, honest.hash,
+        "the honest run is no longer what plays"
+    );
 }
 
 /// Trampas estructurales, cada una con el código exacto que devuelve el servidor:
@@ -122,7 +128,11 @@ fn structurally_tampered_logs_are_rejected_with_their_exact_codes() {
     assert_eq!(err, ApiError::MalformedLog);
     assert_eq!(err.status(), 400);
 
-    assert_eq!(store.total("overflow").unwrap(), 0, "nothing entered the board");
+    assert_eq!(
+        store.total("overflow").unwrap(),
+        0,
+        "nothing entered the board"
+    );
 }
 
 /// Fuzz pequeño pero real: 256 mutaciones aleatorias (volteos de byte, truncados
