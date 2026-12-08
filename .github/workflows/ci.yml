@@ -36,7 +36,9 @@ jobs:
   web:
     name: Web shell (typecheck, unit, build, e2e)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # 144 pruebas de navegador, un worker, WebGL headless. En un M3 local
+    # rondan los 15 s cada una; el runner de Ubuntu necesita margen.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -57,8 +59,8 @@ jobs:
         run: bun run typecheck
       - name: Unit tests (Vitest)
         run: bun run test:unit
-      - name: Install Playwright chromium
-        run: bunx playwright install --with-deps chromium
+      - name: Install Playwright chromium and webkit
+        run: bunx playwright install --with-deps chromium webkit
       - name: Build (wasm + tsc + vite)
         run: bun run build
       - name: E2E smoke (Playwright)
