@@ -4,6 +4,7 @@
  * Any stored value is treated as hostile input: an unreadable blob, a partial
  * object, or a number outside its range must never break the boot.
  */
+import { DEFAULT_BINDS, sanitizeBinds, type Binds } from '../input/bindings';
 import { FRAME_RATES, type FrameRate } from './loop';
 import { safeStorage } from './storage';
 
@@ -53,6 +54,12 @@ export interface Settings {
   aimAssistTouch: boolean;
   /** El click derecho alterna el apuntado en vez de exigirlo mantenido. */
   adsToggle: boolean;
+  /** Shift alterna la carrera. El stick sigue siendo momentáneo. */
+  runToggle: boolean;
+  /** E y el botón de interactuar alternan el canal en vez de exigirlo mantenido. */
+  interactToggle: boolean;
+  /** Teclas de la partida. Las flechas, Escape y F3 no se reasignan. */
+  binds: Binds;
   /** Paleta del HUD para protanopia/deuteranopia o tritanopia. El mundo no se filtra. */
   colorVision: ColorVision;
   reduceMotion: boolean;
@@ -86,6 +93,9 @@ export const DEFAULT_SETTINGS: Settings = {
   autoReload: true,
   aimAssistTouch: true,
   adsToggle: false,
+  runToggle: false,
+  interactToggle: false,
+  binds: { ...DEFAULT_BINDS },
   colorVision: 'off',
   reduceMotion: false,
   reduceFlashes: false,
@@ -139,6 +149,9 @@ export function sanitize(raw: unknown): Settings {
     autoReload: bool(src.autoReload, DEFAULT_SETTINGS.autoReload),
     aimAssistTouch: bool(src.aimAssistTouch, DEFAULT_SETTINGS.aimAssistTouch),
     adsToggle: bool(src.adsToggle, DEFAULT_SETTINGS.adsToggle),
+    runToggle: bool(src.runToggle, DEFAULT_SETTINGS.runToggle),
+    interactToggle: bool(src.interactToggle, DEFAULT_SETTINGS.interactToggle),
+    binds: sanitizeBinds(src.binds),
     colorVision: oneOf<ColorVision>(src.colorVision, COLOR_VISIONS, DEFAULT_SETTINGS.colorVision),
     reduceMotion: bool(src.reduceMotion, DEFAULT_SETTINGS.reduceMotion),
     reduceFlashes: bool(src.reduceFlashes, DEFAULT_SETTINGS.reduceFlashes),

@@ -2,6 +2,8 @@
  * Estado de teclado sin DOM. Separado de `InputManager` para testear el
  * manejo de auto-repeat y el criterio de `preventDefault`.
  */
+import { DEFAULT_BINDS, keyMatches, type Binds } from './bindings';
+
 const SCROLL_KEYS = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 export class KeyboardState {
@@ -11,16 +13,16 @@ export class KeyboardState {
   private switchTo = 0;
 
   /** Una tecla ya presionada que llega como `repeat` igual debe quedar registrada (pausa, blur). */
-  keyDown(code: string, repeat: boolean, playing = true): void {
+  keyDown(code: string, repeat: boolean, playing = true, binds: Binds = DEFAULT_BINDS): void {
     // Fuera de partida las teclas activan botones (Espacio, Enter): no deben llegar armadas al primer tick.
     if (!playing) return;
     this.keys.add(code);
     if (repeat) return;
-    if (code === 'Space') this.jump = true;
-    if (code === 'KeyR') this.reload = true;
-    if (code === 'Digit1') this.switchTo = 1;
-    if (code === 'Digit2') this.switchTo = 2;
-    if (code === 'Digit3') this.switchTo = 3;
+    if (keyMatches(binds.jump, code)) this.jump = true;
+    if (keyMatches(binds.reload, code)) this.reload = true;
+    if (keyMatches(binds.weapon1, code)) this.switchTo = 1;
+    if (keyMatches(binds.weapon2, code)) this.switchTo = 2;
+    if (keyMatches(binds.weapon3, code)) this.switchTo = 3;
   }
 
   keyUp(code: string): void {
