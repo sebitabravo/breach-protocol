@@ -261,6 +261,24 @@
   cursor: pointer;
 }
 
+.keybind-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.keybind {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  background: var(--fill);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+}
+
 .navitem--primary .navitem__label {
   color: var(--state-ok);
 }

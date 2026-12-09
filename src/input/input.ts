@@ -8,6 +8,7 @@
  */
 import { I, INPUT_LEN } from '../wasm/protocol';
 import type { Settings } from '../core/settings';
+import { bindHeld } from './bindings';
 import { KeyboardState, shouldPreventDefault } from './keyboard';
 
 const MOUSE_RAD_PER_PX = 0.0021;
@@ -73,6 +74,10 @@ export class InputManager {
   private adsHeld = false;
   private touchFire = false;
   private touchInteract = false;
+  private interactLatched = false;
+  private runLatched = false;
+  private interactWasDown = false;
+  private runWasDown = false;
   private stickX = 0;
   private stickY = 0;
   private pointers = new Map<number, TrackedPointer>();
@@ -180,12 +185,13 @@ export class InputManager {
     this.switchTo = 0;
 
     const keys = this.kb;
+    const binds = this.settings.binds;
     let mx = 0;
     let mz = 0;
-    if (keys.has('KeyW') || keys.has('ArrowUp')) mz += 1;
-    if (keys.has('KeyS') || keys.has('ArrowDown')) mz -= 1;
-    if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
-    if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
+    if (bindHeld((code) => keys.has(code), binds.forward) || keys.has('ArrowUp')) mz += 1;
+    if (bindHeld((code) => keys.has(code), binds.back) || keys.has('ArrowDown')) mz -= 1;
+    if (bindHeld((code) => keys.has(code), binds.right) || keys.has('ArrowRight')) mx += 1;
+    if (bindHeld((code) => keys.has(code), binds.left) || keys.has('ArrowLeft')) mx -= 1;
     this.frameMoveX = mx + this.stickX;
     this.frameMoveZ = mz + this.stickY;
   }
@@ -207,12 +213,31 @@ export class InputManager {
     target[I.fireHeld] = this.fireHeld || this.touchFire ? 1 : 0;
     target[I.firePressed] = first && this.frameFirePressed ? 1 : 0;
     target[I.jump] = first && this.frameJumpPressed ? 1 : 0;
-    target[I.interact] = this.kb.has('KeyE') || this.touchInteract ? 1 : 0;
+    const interactDown = bindHeld((code) => this.kb.has(code), this.settings.binds.interact) || this.touchInteract;
+    target[I.interact] = this.heldAction('interact', interactDown) ? 1 : 0;
     target[I.reload] = first && this.frameReloadPressed ? 1 : 0;
-    target[I.run] =
-      this.kb.has('ShiftLeft') || this.kb.has('ShiftRight') || stickSprints(this.stickX, this.stickY) ? 1 : 0;
+    const runKey = bindHeld((code) => this.kb.has(code), this.settings.binds.run);
+    target[I.run] = this.heldAction('run', runKey) || stickSprints(this.stickX, this.stickY) ? 1 : 0;
     target[I.switch] = first ? this.frameSwitch : 0;
     target[I.ads] = this.adsHeld ? 1 : 0;
+  }
+
+  /** Mantener sigue el botón. Alternar cambia en el flanco de bajada. */
+  private heldAction(which: 'interact' | 'run', down: boolean): boolean {
+    const toggle = which === 'interact' ? this.settings.interactToggle : this.settings.runToggle;
+    const wasDown = which === 'interact' ? this.interactWasDown : this.runWasDown;
+    let latched = which === 'interact' ? this.interactLatched : this.runLatched;
+    if (toggle) {
+      if (down && !wasDown) latched = !latched;
+    } else latched = false;
+    if (which === 'interact') {
+      this.interactWasDown = down;
+      this.interactLatched = latched;
+    } else {
+      this.runWasDown = down;
+      this.runLatched = latched;
+    }
+    return toggle ? latched : down;
   }
 
   /** Clears every held state: used on pause, blur and orientation change. */
@@ -230,6 +255,10 @@ export class InputManager {
     this.adsHeld = false;
     this.touchFire = false;
     this.touchInteract = false;
+    this.interactLatched = false;
+    this.runLatched = false;
+    this.interactWasDown = false;
+    this.runWasDown = false;
     this.stickX = 0;
     this.stickY = 0;
     if (this.knob) this.knob.style.transform = 'translate(0px, 0px)';
@@ -286,7 +315,7 @@ export class InputManager {
     // Space on a focused one-shot button belongs to its native click, not the
     // arena's Space-to-jump shortcut as well.
     if (code === 'Space' && formTarget && target?.closest?.(TAP_BUTTONS)) return;
-    this.kb.keyDown(code, event.repeat, this.hooks.isPlaying());
+    this.kb.keyDown(code, event.repeat, this.hooks.isPlaying(), this.settings.binds);
   };
 
   private onKeyUp = (event: KeyboardEvent): void => {
@@ -465,7 +494,12 @@ export class InputManager {
     if (kind === 'fire') {
       this.touchFire = true;
       this.firePressed = true;
-    } else if (kind === 'interact') this.touchInteract = true;
+    } else if (kind === 'interact') {
+      if (this.settings.interactToggle) {
+        this.interactLatched = !this.interactLatched;
+        this.interactWasDown = true;
+      } else this.touchInteract = true;
+    }
     else this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, true);
   };
 

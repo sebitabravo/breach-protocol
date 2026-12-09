@@ -997,6 +997,9 @@ export class GameApp {
           this.app.querySelectorAll('[data-pane]').forEach((node) => {
             node.classList.toggle('is-active', (node as HTMLElement).dataset.pane === name);
           });
+          this.app.querySelectorAll<HTMLElement>('#screen-pause [role="tab"]').forEach((node) => {
+            node.tabIndex = node === tab ? 0 : -1;
+          });
         }
       },
       { signal },
@@ -1018,6 +1021,14 @@ export class GameApp {
       if (this.flow.screen !== 'pause') return;
       const dialog = this.app.querySelector<HTMLElement>('#screen-pause');
       if (dialog) trapModalTab(event, dialog);
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      const tabs = [...this.app.querySelectorAll<HTMLButtonElement>('#screen-pause [role="tab"]')];
+      const current = tabs.findIndex((node) => node === document.activeElement);
+      if (current < 0) return;
+      event.preventDefault();
+      const next = tabs[(current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+      next?.click();
+      next?.focus();
     }, { signal });
   }
 

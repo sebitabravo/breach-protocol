@@ -461,11 +461,11 @@
           </header>
           <div class="pause">
             <nav class="tabs" role="tablist" aria-label="Opciones de pausa" data-i18n-aria="pause.tabsAria">
-              <button class="tab is-active" role="tab" aria-selected="true" data-tab="game" data-i18n="pause.tabGame">Juego</button>
-              <button class="tab" role="tab" aria-selected="false" data-tab="controls" data-i18n="pause.tabControls">Controles</button>
-              <button class="tab" role="tab" aria-selected="false" data-tab="graphics" data-i18n="pause.tabGraphics">Gráficos</button>
-              <button class="tab" role="tab" aria-selected="false" data-tab="audio" data-i18n="pause.tabAudio">Audio</button>
-              <button class="tab" role="tab" aria-selected="false" data-tab="access" data-i18n="pause.tabAccess">Accesibilidad</button>
+              <button class="tab is-active" role="tab" aria-selected="true" tabindex="0" data-tab="game" data-i18n="pause.tabGame">Juego</button>
+              <button class="tab" role="tab" aria-selected="false" tabindex="-1" data-tab="controls" data-i18n="pause.tabControls">Controles</button>
+              <button class="tab" role="tab" aria-selected="false" tabindex="-1" data-tab="graphics" data-i18n="pause.tabGraphics">Gráficos</button>
+              <button class="tab" role="tab" aria-selected="false" tabindex="-1" data-tab="audio" data-i18n="pause.tabAudio">Audio</button>
+              <button class="tab" role="tab" aria-selected="false" tabindex="-1" data-tab="access" data-i18n="pause.tabAccess">Accesibilidad</button>
             </nav>
             <div class="pause__panes">
               <div class="pane is-active" data-pane="game">
@@ -476,18 +476,19 @@
               </div>
               <div class="pane" data-pane="controls">
                 <dl class="keys">
-                  <div><dt data-i18n="pause.keysWasd">WASD / flechas</dt><dd data-i18n="pause.actionMove">mover</dd></div>
+                  <div><dt class="keybind-row"><button type="button" class="keybind" data-bind="forward">W</button><button type="button" class="keybind" data-bind="left">A</button><button type="button" class="keybind" data-bind="back">S</button><button type="button" class="keybind" data-bind="right">D</button></dt><dd data-i18n="pause.actionMove">mover</dd></div>
                   <div><dt data-i18n="pause.keysMouse">mouse</dt><dd data-i18n="pause.actionAim">apuntar</dd></div>
                   <div><dt data-i18n="pause.keysClickL">click izq.</dt><dd data-i18n="pause.actionShoot">disparar</dd></div>
                   <div><dt data-i18n="pause.keysClickR">click der.</dt><dd data-i18n="pause.actionAimHold">apuntar (mantener)</dd></div>
-                  <div><dt>R</dt><dd data-i18n="pause.actionReload">recargar</dd></div>
-                  <div><dt data-i18n="pause.keysSpace">espacio</dt><dd data-i18n="pause.actionJump">saltar</dd></div>
-                  <div><dt>shift</dt><dd data-i18n="pause.actionRun">correr</dd></div>
-                  <div><dt>E</dt><dd data-i18n="pause.actionInteract">interactuar</dd></div>
-                  <div><dt>1 / 2 / 3</dt><dd data-i18n="pause.actionSwitch">cambiar arma</dd></div>
+                  <div><dt><button type="button" class="keybind" data-bind="reload">R</button></dt><dd data-i18n="pause.actionReload">recargar</dd></div>
+                  <div><dt><button type="button" class="keybind" data-bind="jump">espacio</button></dt><dd data-i18n="pause.actionJump">saltar</dd></div>
+                  <div><dt><button type="button" class="keybind" data-bind="run">shift</button></dt><dd data-i18n="pause.actionRun">correr</dd></div>
+                  <div><dt><button type="button" class="keybind" data-bind="interact">E</button></dt><dd data-i18n="pause.actionInteract">interactuar</dd></div>
+                  <div><dt class="keybind-row"><button type="button" class="keybind" data-bind="weapon1">1</button><button type="button" class="keybind" data-bind="weapon2">2</button><button type="button" class="keybind" data-bind="weapon3">3</button></dt><dd data-i18n="pause.actionSwitch">cambiar arma</dd></div>
                   <div><dt>esc</dt><dd data-i18n="pause.actionPause">pausa</dd></div>
                   <div><dt>F3</dt><dd data-i18n="pause.keysEngineering">engineering mode</dd></div>
                 </dl>
+                <p class="mono-dim" data-i18n="pause.bindHint">Pulsá una tecla del listado y después la tecla nueva. Esc cancela. Las flechas siguen moviendo.</p>
                 <p class="mono-dim" data-i18n="pause.touchNote">En táctil: joystick libre a un lado, arrastre para mirar al otro, botones en la zona del pulgar.</p>
               </div>
               <div class="pane" data-pane="graphics">
@@ -567,6 +568,8 @@
                 <label class="field field--row" for="set-invert"><span class="field__label" data-i18n="pause.invertY">Invertir eje Y</span><input id="set-invert" class="switch" role="switch" type="checkbox" /></label>
                 <label class="field field--row" for="set-flashes"><span class="field__label" data-i18n="pause.flashes">Reducir destellos de daño</span><input id="set-flashes" class="switch" role="switch" type="checkbox" /></label>
                 <label class="field field--row" for="set-ads-toggle"><span class="field__label" data-i18n="pause.adsToggle">Apuntar alterna, no hay que mantener</span><input id="set-ads-toggle" class="switch" role="switch" type="checkbox" /></label>
+                <label class="field field--row" for="set-run-toggle"><span class="field__label" data-i18n="pause.runToggle">Correr alterna, no hay que mantener</span><input id="set-run-toggle" class="switch" role="switch" type="checkbox" /></label>
+                <label class="field field--row" for="set-interact-toggle"><span class="field__label" data-i18n="pause.interactToggle">Interactuar alterna, no hay que mantener</span><input id="set-interact-toggle" class="switch" role="switch" type="checkbox" /></label>
                 <label class="field" for="set-cvd">
                   <span class="field__label" data-i18n="pause.colorVision">Visión del color</span>
                   <select id="set-cvd" class="select">
