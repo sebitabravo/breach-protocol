@@ -34,11 +34,9 @@ jobs:
         run: cargo build --release --target wasm32-unknown-unknown --manifest-path core/Cargo.toml --locked
 
   web:
-    name: Web shell (typecheck, unit, build, e2e)
+    name: Web shell (typecheck, unit, build)
     runs-on: ubuntu-24.04
-    # 144 pruebas de navegador, un worker, WebGL headless. En un M3 local
-    # rondan los 15 s cada una; el runner de Ubuntu necesita margen.
-    timeout-minutes: 90
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -59,16 +57,51 @@ jobs:
         run: bun run typecheck
       - name: Unit tests (Vitest)
         run: bun run test:unit
-      - name: Install Playwright chromium and webkit
-        run: bunx playwright install --with-deps chromium webkit
       - name: Build (wasm + tsc + vite)
         run: bun run build
-      - name: E2E smoke (Playwright)
-        run: bun run test:e2e
+
+  # Un worker por runner: dos contextos WebGL por software compiten por la CPU. Se reparte entre
+  # runners. El perfil de iPhone corre en macOS porque WebKit de Linux no compone el canvas igual.
+  e2e:
+    name: E2E (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: chromium 1/6, os: ubuntu-24.04, browser: chromium, args: '--project=chromium --shard=1/6' }
+          - { name: chromium 2/6, os: ubuntu-24.04, browser: chromium, args: '--project=chromium --shard=2/6' }
+          - { name: chromium 3/6, os: ubuntu-24.04, browser: chromium, args: '--project=chromium --shard=3/6' }
+          - { name: chromium 4/6, os: ubuntu-24.04, browser: chromium, args: '--project=chromium --shard=4/6' }
+          - { name: chromium 5/6, os: ubuntu-24.04, browser: chromium, args: '--project=chromium --shard=5/6' }
+          - { name: chromium 6/6, os: ubuntu-24.04, browser: chromium, args: '--project=chromium --shard=6/6' }
+          - { name: mobile, os: ubuntu-24.04, browser: chromium, args: '--project=mobile-landscape --project=mobile-portrait' }
+          - { name: safari-mobile, os: macos-15, browser: webkit, args: '--project=safari-mobile' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.4-${{ hashFiles('bun.lock') }}
+      - name: Install wasm32 target
+        run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Install Playwright browser
+        run: bunx playwright install --with-deps ${{ matrix.browser }}
+      - name: E2E (Playwright)
+        run: bun run test:e2e ${{ matrix.args }}
       - name: Upload e2e artifacts on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-test-results
+          name: e2e-${{ strategy.job-index }}
           path: test-results/
           retention-days: 7

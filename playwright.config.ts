@@ -3,6 +3,10 @@ import { defineConfig, devices } from '@playwright/test';
 // Puerto configurable para poder correr varias suites en paralelo (worktrees).
 const port = Number(process.env.PW_PORT ?? 4173);
 
+// WebGL por software declarado: sin esto Chromium cae solo a SwiftShader y lo avisa por consola,
+// y varios specs exigen una consola sin mensajes.
+const softwareGl = { args: ['--enable-unsafe-swiftshader'] };
+
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
@@ -18,6 +22,7 @@ export default defineConfig({
       testIgnore: /mobile-.*\.spec\.ts/,
       use: {
         browserName: 'chromium',
+        launchOptions: softwareGl,
         baseURL: `http://localhost:${port}`,
         // Pointer lock is unavailable headless; touch is a first-class path.
         hasTouch: true,
@@ -32,6 +37,7 @@ export default defineConfig({
       testMatch: /mobile-.*\.spec\.ts/,
       use: {
         ...devices['Pixel 7 landscape'],
+        launchOptions: softwareGl,
         baseURL: `http://localhost:${port}`,
         screenshot: 'only-on-failure',
       },
@@ -45,6 +51,7 @@ export default defineConfig({
         ...devices['iPhone 13'],
         browserName: 'chromium',
         defaultBrowserType: 'chromium',
+        launchOptions: softwareGl,
         baseURL: `http://localhost:${port}`,
         screenshot: 'only-on-failure',
       },
