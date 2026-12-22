@@ -1,0 +1,73 @@
+{
+  "aim": "wasm-lookDx-on-live-tick",
+  "pointerLock": "WrongDocumentError",
+  "clips": [
+    {
+      "name": "combat",
+      "file": "/Users/sebitabravo/Developer/breach-protocol/video/footage/combat.mp4",
+      "duration": 3.4,
+      "size": 2404485,
+      "width": 1920,
+      "height": 1080,
+      "fps": "25/1",
+      "codec": "h264",
+      "errors": null
+    },
+    {
+      "name": "establish",
+      "file": "/Users/sebitabravo/Developer/breach-protocol/video/footage/establish.mp4",
+      "duration": 6.6,
+      "size": 4812768,
+      "width": 1920,
+      "height": 1080,
+      "fps": "25/1",
+      "codec": "h264",
+      "errors": null
+    },
+    {
+      "name": "mobile",
+      "file": "/Users/sebitabravo/Developer/breach-protocol/video/footage/mobile.mp4",
+      "duration": 4.2,
+      "size": 5121074,
+      "width": 1170,
+      "height": 2532,
+      "fps": "20/1",
+      "codec": "h264",
+      "errors": []
+    },
+    {
+      "name": "move",
+      "file": "/Users/sebitabravo/Developer/breach-protocol/video/footage/move.mp4",
+      "duration": 4.2,
+      "size": 5445533,
+      "width": 1920,
+      "height": 1080,
+      "fps": "25/1",
+      "codec": "h264",
+      "errors": null
+    },
+    {
+      "name": "progress",
+      "file": "/Users/sebitabravo/Developer/breach-protocol/video/footage/progress.mp4",
+      "duration": 2.52,
+      "size": 1299183,
+      "width": 1920,
+      "height": 1080,
+      "fps": "25/1",
+      "codec": "h264",
+      "errors": null
+    },
+    {
+      "name": "terminal",
+      "file": "/Users/sebitabravo/Developer/breach-protocol/video/footage/terminal.mp4",
+      "duration": 4.16,
+      "size": 3041766,
+      "width": 1920,
+      "height": 1080,
+      "fps": "25/1",
+      "codec": "h264",
+      "errors": null
+    }
+  ],
+  "failures": []
+}

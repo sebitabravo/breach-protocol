@@ -1,0 +1,194 @@
+[
+  {
+    "width": 390,
+    "height": 844,
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 1
+    },
+    "labels": [
+      {
+        "text": "puntuación",
+        "x": 8,
+        "y": 117,
+        "w": 85.8
+      },
+      {
+        "text": "restante",
+        "x": 228.7,
+        "y": 159,
+        "w": 68.6
+      },
+      {
+        "text": "enemigos",
+        "x": 313.4,
+        "y": 159,
+        "w": 68.6
+      }
+    ],
+    "rowWidth": 374,
+    "blockWidth": 258,
+    "gaps": [
+      {
+        "between": "puntuación|restante",
+        "gap": 134.91,
+        "sameLine": false
+      },
+      {
+        "between": "restante|enemigos",
+        "gap": 16,
+        "sameLine": true
+      }
+    ],
+    "overlap": false,
+    "touch": false,
+    "objectiveTop": 252,
+    "terminalsBottom": 238,
+    "objectiveGap": 14
+  },
+  {
+    "width": 412,
+    "height": 915,
+    "viewport": {
+      "w": 412,
+      "h": 915,
+      "dpr": 1
+    },
+    "labels": [
+      {
+        "text": "puntuación",
+        "x": 8,
+        "y": 117,
+        "w": 85.8
+      },
+      {
+        "text": "restante",
+        "x": 250.7,
+        "y": 159,
+        "w": 68.6
+      },
+      {
+        "text": "enemigos",
+        "x": 335.4,
+        "y": 159,
+        "w": 68.6
+      }
+    ],
+    "rowWidth": 396,
+    "blockWidth": 280,
+    "gaps": [
+      {
+        "between": "puntuación|restante",
+        "gap": 156.91,
+        "sameLine": false
+      },
+      {
+        "between": "restante|enemigos",
+        "gap": 16,
+        "sameLine": true
+      }
+    ],
+    "overlap": false,
+    "touch": false,
+    "objectiveTop": 252,
+    "terminalsBottom": 238,
+    "objectiveGap": 14
+  },
+  {
+    "width": 540,
+    "height": 960,
+    "viewport": {
+      "w": 540,
+      "h": 960,
+      "dpr": 1
+    },
+    "labels": [
+      {
+        "text": "restante",
+        "x": 279.2,
+        "y": 21,
+        "w": 68.6
+      },
+      {
+        "text": "enemigos",
+        "x": 339.2,
+        "y": 21,
+        "w": 68.6
+      },
+      {
+        "text": "puntuación",
+        "x": 399.2,
+        "y": 21,
+        "w": 85.8
+      }
+    ],
+    "rowWidth": 205.8,
+    "blockWidth": 192.8,
+    "gaps": [
+      {
+        "between": "restante|enemigos",
+        "gap": -8.64,
+        "sameLine": true
+      },
+      {
+        "between": "enemigos|puntuación",
+        "gap": -8.64,
+        "sameLine": true
+      }
+    ],
+    "overlap": true,
+    "touch": true,
+    "objectiveTop": 174,
+    "terminalsBottom": 160,
+    "objectiveGap": 14
+  },
+  {
+    "width": 600,
+    "height": 960,
+    "viewport": {
+      "w": 600,
+      "h": 960,
+      "dpr": 1
+    },
+    "labels": [
+      {
+        "text": "restante",
+        "x": 303.1,
+        "y": 21,
+        "w": 68.6
+      },
+      {
+        "text": "enemigos",
+        "x": 365.8,
+        "y": 21,
+        "w": 68.6
+      },
+      {
+        "text": "puntuación",
+        "x": 428.6,
+        "y": 21,
+        "w": 85.8
+      }
+    ],
+    "rowWidth": 211.3,
+    "blockWidth": 228.9,
+    "gaps": [
+      {
+        "between": "restante|enemigos",
+        "gap": -5.89,
+        "sameLine": true
+      },
+      {
+        "between": "enemigos|puntuación",
+        "gap": -5.89,
+        "sameLine": true
+      }
+    ],
+    "overlap": true,
+    "touch": true,
+    "objectiveTop": 174,
+    "terminalsBottom": 160,
+    "objectiveGap": 14
+  }
+]

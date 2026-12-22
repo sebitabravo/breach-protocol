@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: "Geist Pixel";
+        src: url("assets/fonts/GeistPixel-Square.woff2") format("woff2");
+        font-weight: 400;
+        font-style: normal;
+        font-display: block;
+      }
+      @font-face {
+        font-family: "Geist Mono";
+        src: url("assets/fonts/GeistMono-Regular.woff2") format("woff2");
+        font-weight: 400;
+        font-style: normal;
+        font-display: block;
+      }
+      @font-face {
+        font-family: "Geist Mono";
+        src: url("assets/fonts/GeistMono-Medium.woff2") format("woff2");
+        font-weight: 500;
+        font-style: normal;
+        font-display: block;
+      }
+      :root {
+        --base: #080f14;
+        --mint: #5ce08b;
+        --danger: #ff5b6b;
+        --warning: #ffce6b;
+        --ink: #e8eef2;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--base);
+      }
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--base);
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="15"
+      data-width="1080"
+      data-height="1920"
+    >
+      <div
+        id="hook"
+        data-composition-id="hook"
+        data-composition-src="compositions/hook.html"
+        data-start="0"
+        data-duration="2.6"
+        data-track-index="0"
+        data-track-kind="graphics"
+        data-beat="hook"
+        data-width="1080"
+        data-height="1920"
+      ></div>
+      <div
+        id="stakes"
+        data-composition-id="stakes"
+        data-composition-src="compositions/stakes.html"
+        data-start="2.6"
+        data-duration="2.6"
+        data-track-index="0"
+        data-track-kind="graphics"
+        data-beat="stakes"
+        data-width="1080"
+        data-height="1920"
+      ></div>
+      <div
+        id="system"
+        data-composition-id="system"
+        data-composition-src="compositions/system.html"
+        data-start="5.2"
+        data-duration="2.6"
+        data-track-index="0"
+        data-track-kind="graphics"
+        data-beat="system"
+        data-width="1080"
+        data-height="1920"
+      ></div>
+      <div
+        id="proof"
+        data-composition-id="proof"
+        data-composition-src="compositions/proof.html"
+        data-start="7.8"
+        data-duration="2.6"
+        data-track-index="0"
+        data-track-kind="graphics"
+        data-beat="proof"
+        data-width="1080"
+        data-height="1920"
+      ></div>
+      <div
+        id="phone"
+        data-composition-id="phone"
+        data-composition-src="compositions/phone.html"
+        data-start="10.4"
+        data-duration="2"
+        data-track-index="0"
+        data-track-kind="graphics"
+        data-beat="phone"
+        data-width="1080"
+        data-height="1920"
+      ></div>
+      <div
+        id="endcard"
+        data-composition-id="endcard"
+        data-composition-src="compositions/endcard.html"
+        data-start="12.4"
+        data-duration="2.6"
+        data-track-index="0"
+        data-track-kind="graphics"
+        data-beat="endcard"
+        data-width="1080"
+        data-height="1920"
+      ></div>
+      <audio
+        id="bed"
+        class="clip"
+        src="assets/bed.wav"
+        data-start="0"
+        data-duration="15"
+        data-track-index="1"
+        data-volume="1"
+        data-fade-in="0.015"
+        data-fade-out="0.28"
+      ></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

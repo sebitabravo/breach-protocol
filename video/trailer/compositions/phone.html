@@ -1,0 +1,95 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Geist Mono";
+      src: url("assets/fonts/GeistMono-Medium.woff2") format("woff2");
+      font-weight: 500;
+      font-style: normal;
+      font-display: block;
+    }
+    #root {
+      --base: #080f14;
+      --ink: #e8eef2;
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: var(--base);
+    }
+    #phone-frame {
+      position: absolute;
+      left: 308px;
+      top: 312px;
+      width: 392px;
+      height: 848px;
+      border: 1px solid var(--ink);
+      border-radius: 36px;
+      overflow: hidden;
+      box-sizing: border-box;
+      z-index: 2;
+    }
+    #phone-video {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 390px;
+      height: 846px;
+      object-fit: cover;
+    }
+    #phone-label {
+      position: absolute;
+      left: 148px;
+      top: 1188px;
+      width: 712px;
+      z-index: 3;
+      margin: 0;
+      text-align: center;
+      font-family: "Geist Mono", monospace;
+      font-weight: 500;
+      font-size: 32px;
+      line-height: 1;
+      letter-spacing: 0.08em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    #phone-label-in {
+      display: inline-block;
+    }
+  </style>
+  <div
+    id="root"
+    data-composition-id="phone"
+    data-width="1080"
+    data-height="1920"
+    data-composition-variables='[{"id":"phoneLabel","type":"string","label":"Phone label","default":"Y EN TU TELÉFONO"}]'
+  >
+    <div id="phone-frame">
+      <video
+        id="phone-video"
+        class="clip"
+        src="assets/mobile.mp4"
+        data-start="0"
+        data-duration="2"
+        data-media-start="0.35"
+        data-playback-rate="1.5"
+        data-track-index="0"
+        muted
+        playsinline
+        preload="auto"
+      ></video>
+    </div>
+    <p id="phone-label" class="clip" data-start="0" data-duration="2" data-track-index="1">
+      <span id="phone-label-in" data-var-text="phoneLabel">Y EN TU TELÉFONO</span>
+    </p>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(
+      "#phone-label-in",
+      { clipPath: "inset(0 100% 0 0)" },
+      { clipPath: "inset(0 0% 0 0)", duration: 0.24, ease: "power4.out", immediateRender: true },
+      0.12,
+    );
+    window.__timelines["phone"] = tl;
+  </script>
+</template>

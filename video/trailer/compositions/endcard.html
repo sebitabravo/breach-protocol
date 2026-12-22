@@ -1,0 +1,163 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Geist Pixel";
+      src: url("assets/fonts/GeistPixel-Square.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: block;
+    }
+    @font-face {
+      font-family: "Geist Mono";
+      src: url("assets/fonts/GeistMono-Regular.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: block;
+    }
+    @font-face {
+      font-family: "Geist Mono";
+      src: url("assets/fonts/GeistMono-Medium.woff2") format("woff2");
+      font-weight: 500;
+      font-style: normal;
+      font-display: block;
+    }
+    #root {
+      --base: #080f14;
+      --mint: #5ce08b;
+      --ink: #e8eef2;
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: var(--base);
+    }
+    #end-base {
+      position: absolute;
+      inset: 0;
+      background: var(--base);
+      z-index: 0;
+    }
+    #end-rule-clip {
+      position: absolute;
+      left: 148px;
+      top: 574px;
+      z-index: 2;
+      width: 520px;
+      height: 1px;
+    }
+    #end-rule {
+      display: block;
+      width: 520px;
+      height: 1px;
+      background: var(--mint);
+      transform-origin: left center;
+    }
+    #end-title {
+      position: absolute;
+      left: 148px;
+      top: 598px;
+      z-index: 2;
+      margin: 0;
+      font-family: "Geist Pixel", monospace;
+      font-weight: 400;
+      font-size: 112px;
+      line-height: 0.92;
+      letter-spacing: 0;
+      color: var(--mint);
+      -webkit-font-smoothing: none;
+    }
+    #end-title-in {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    #end-sub,
+    #end-url {
+      position: absolute;
+      left: 148px;
+      z-index: 2;
+      margin: 0;
+      font-family: "Geist Mono", monospace;
+      font-weight: 500;
+      line-height: 1;
+      letter-spacing: 0;
+      white-space: nowrap;
+    }
+    #end-sub {
+      top: 886px;
+      font-size: 32px;
+      color: var(--ink);
+    }
+    #end-url {
+      top: 934px;
+      left: 140px;
+      font-size: 28px;
+      font-weight: 400;
+      color: var(--mint);
+    }
+    #end-sub-in,
+    #end-url-in {
+      display: inline-block;
+    }
+    #end-anchor {
+      position: absolute;
+      left: 148px;
+      top: 1160px;
+      width: 280px;
+      height: 1px;
+      background: var(--mint);
+      z-index: 2;
+    }
+  </style>
+  <div
+    id="root"
+    data-composition-id="endcard"
+    data-width="1080"
+    data-height="1920"
+    data-composition-variables='[{"id":"play","type":"string","label":"Play line","default":"JUEGA EN EL NAVEGADOR"},{"id":"url","type":"string","label":"URL","default":"github.com/sebitabravo/breach-protocol"}]'
+  >
+    <div id="end-base"></div>
+    <div id="end-anchor"></div>
+    <div id="end-rule-clip" class="clip" data-start="0" data-duration="2.6" data-track-index="0">
+      <i id="end-rule"></i>
+    </div>
+    <h1 id="end-title" class="clip" data-start="0" data-duration="2.6" data-track-index="1">
+      <span id="end-title-in"><span>BREACH</span><span>PROTOCOL</span></span>
+    </h1>
+    <p id="end-sub" class="clip" data-start="0" data-duration="2.6" data-track-index="2">
+      <span id="end-sub-in" data-var-text="play">JUEGA EN EL NAVEGADOR</span>
+    </p>
+    <p id="end-url" class="clip" data-start="0" data-duration="2.6" data-track-index="3">
+      <span id="end-url-in" data-var-text="url">github.com/sebitabravo/breach-protocol</span>
+    </p>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(
+      "#end-rule",
+      { scaleX: 0, transformOrigin: "left center" },
+      { scaleX: 1, duration: 0.26, ease: "power3.out", immediateRender: true },
+      0.04,
+    );
+    tl.fromTo(
+      "#end-title-in",
+      { clipPath: "inset(0 100% 0 0)" },
+      { clipPath: "inset(0 0% 0 0)", duration: 0.34, ease: "power4.out", immediateRender: true },
+      0.16,
+    );
+    tl.fromTo(
+      "#end-sub-in",
+      { clipPath: "inset(0 100% 0 0)" },
+      { clipPath: "inset(0 0% 0 0)", duration: 0.18, ease: "power4.out", immediateRender: true },
+      0.42,
+    );
+    tl.fromTo(
+      "#end-url-in",
+      { clipPath: "inset(0 100% 0 0)" },
+      { clipPath: "inset(0 0% 0 0)", duration: 0.16, ease: "power4.out", immediateRender: true },
+      0.5,
+    );
+    window.__timelines["endcard"] = tl;
+  </script>
+</template>

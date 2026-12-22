@@ -1,0 +1,164 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Geist Pixel";
+      src: url("assets/fonts/GeistPixel-Square.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: block;
+    }
+    @font-face {
+      font-family: "Geist Mono";
+      src: url("assets/fonts/GeistMono-Medium.woff2") format("woff2");
+      font-weight: 500;
+      font-style: normal;
+      font-display: block;
+    }
+    #root {
+      --base: #080f14;
+      --mint: #5ce08b;
+      --ink: #e8eef2;
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: var(--base);
+    }
+    #hook-stage {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      overflow: hidden;
+    }
+    #hook-video {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1080px;
+      height: 1920px;
+      object-fit: cover;
+      object-position: 47% 50%;
+    }
+    #hook-scrim {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      background: linear-gradient(
+        to bottom,
+        rgba(8, 15, 20, 0) 0,
+        rgba(8, 15, 20, 0) 260px,
+        rgba(8, 15, 20, 0.68) 400px,
+        rgba(8, 15, 20, 0.68) 640px,
+        rgba(8, 15, 20, 0) 800px,
+        rgba(8, 15, 20, 0) 100%
+      );
+    }
+    #hook-label {
+      position: absolute;
+      left: 148px;
+      top: 468px;
+      z-index: 3;
+      margin: 0;
+      font-family: "Geist Mono", monospace;
+      font-weight: 500;
+      font-size: 30px;
+      line-height: 1;
+      letter-spacing: 0.06em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    #hook-line {
+      position: absolute;
+      left: 148px;
+      top: 514px;
+      z-index: 3;
+      margin: 0;
+      font-family: "Geist Pixel", monospace;
+      font-weight: 400;
+      font-size: 104px;
+      line-height: 1;
+      letter-spacing: 0;
+      color: var(--mint);
+      white-space: nowrap;
+      -webkit-font-smoothing: none;
+    }
+    #hook-rule-clip {
+      position: absolute;
+      left: 148px;
+      top: 628px;
+      z-index: 3;
+      width: 640px;
+      height: 1px;
+    }
+    #hook-rule {
+      display: block;
+      width: 640px;
+      height: 1px;
+      background: var(--mint);
+      transform-origin: left center;
+    }
+  </style>
+  <div
+    id="root"
+    data-composition-id="hook"
+    data-width="1080"
+    data-height="1920"
+    data-composition-variables='[{"id":"eyebrow","type":"string","label":"Eyebrow","default":"SEBITA // BREACH PROTOCOL"},{"id":"headline","type":"string","label":"Headline","default":"LA RED CAYÓ."}]'
+  >
+    <div id="hook-stage" data-layout-allow-overflow>
+      <video
+        id="hook-video"
+        class="clip"
+        src="assets/combat.mp4"
+        data-start="0"
+        data-duration="2.6"
+        data-media-start="1.52"
+        data-playback-rate="0.71"
+        data-track-index="0"
+        muted
+        playsinline
+        preload="auto"
+      ></video>
+    </div>
+    <div id="hook-scrim" data-layout-ignore></div>
+    <p
+      id="hook-label"
+      class="clip"
+      data-start="0"
+      data-duration="2.6"
+      data-track-index="1"
+      data-var-text="eyebrow"
+    >
+      SEBITA // BREACH PROTOCOL
+    </p>
+    <h1
+      id="hook-line"
+      class="clip"
+      data-start="0"
+      data-duration="2.6"
+      data-track-index="2"
+      data-var-text="headline"
+    >
+      LA RED CAYÓ.
+    </h1>
+    <div id="hook-rule-clip" class="clip" data-start="0" data-duration="2.6" data-track-index="3">
+      <i id="hook-rule"></i>
+    </div>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(
+      "#hook-stage",
+      { scale: 1, transformOrigin: "50% 50%" },
+      { scale: 1.06, duration: 2.55, ease: "power2.inOut" },
+      0,
+    );
+    tl.fromTo(
+      "#hook-rule",
+      { scaleX: 0, transformOrigin: "left center" },
+      { scaleX: 1, duration: 0.46, ease: "power3.out", immediateRender: true },
+      0.14,
+    );
+    window.__timelines["hook"] = tl;
+  </script>
+</template>
