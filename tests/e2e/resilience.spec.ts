@@ -313,7 +313,7 @@ test('visibilitychange to hidden and back ends playable with no stuck input or s
   await page.keyboard.press('Escape');
 
   await expectPlayableCleared(page, { width: 1280, height: 800 });
-  expect((await live(page)).tick).toBeGreaterThan(frozen);
+  await expect.poll(async () => (await live(page)).tick).toBeGreaterThan(frozen);
   await expectFreshInput(page);
   expect(errors).toEqual([]);
 });
@@ -346,7 +346,7 @@ test('webglcontextlost then webglcontextrestored mid-match ends playable with no
   await page.locator('#screen-pause [data-action="resume"]').click();
 
   await expectPlayableCleared(page, { width: 1280, height: 800 });
-  expect((await live(page)).tick).toBeGreaterThan(frozen);
+  await expect.poll(async () => (await live(page)).tick).toBeGreaterThan(frozen);
   await expectFreshInput(page);
   expect(errors).toEqual([]);
 });

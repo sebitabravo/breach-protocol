@@ -39,7 +39,9 @@ export class FramePacer {
     }
     const cap = frameIntervalMs(rate);
     if (cap === 0) return true;
-    if (!Number.isFinite(frameMs) || frameMs <= 0) return false;
+    // Sin intervalo medible (al reanudar, el primer rAF puede traer una marca anterior al reloj guardado)
+    // se dibuja: un frame de más es inocuo; uno de menos deja el HUD atrasado respecto de la simulación.
+    if (!Number.isFinite(frameMs) || frameMs <= 0) return true;
     // El primer callback de un tope siempre dibuja: cambiar a 30 no deja un frame en negro.
     if (!this.primed) {
       this.primed = true;
