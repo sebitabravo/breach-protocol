@@ -184,8 +184,9 @@
   color: var(--muted);
 }
 
-/* Teléfono: los íconos del reloj y de enemigos no caben junto al objetivo compacto. */
-@media (max-width: 760px) {
+/* Teléfono, vertical u horizontal: los íconos del reloj y de enemigos no caben junto al objetivo compacto,
+   que reserva para las estadísticas su ancho sin íconos (ver la regla de 667 px más abajo). */
+@media (max-width: 760px), (max-height: 460px) {
   .hud__ico {
     display: none;
   }
