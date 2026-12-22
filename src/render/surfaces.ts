@@ -9,6 +9,9 @@ export const MAP_SUFFIXES = ['diff', 'nor', 'arm'] as const;
 export type TextureVariant = 'ktx2' | 'webp';
 export const TEXTURE_VARIANTS: readonly TextureVariant[] = ['ktx2', 'webp'];
 
+/** Misma intensidad en piso, muro y metal: el canal R del ARM ya está en VRAM. */
+const AO_INTENSITY = 0.38;
+
 /** Mirror of the extension list KTX2Loader transcodes against. If a device
  * reports none of these, fetching the ktx2 artifacts would be dead payload and
  * every transcode would fail, so the WebP path of record stays. */
@@ -70,8 +73,11 @@ function defaultSurfaceDeps(renderer: THREE.WebGLRenderer): SurfaceTextureDeps {
  * then commit each material's complete set in one operation. */
 export class ArenaSurfaces {
   readonly materials = [
+    // Sin clearcoat: en 1280×720, preset high y el piso en cuadro, apagarlo
+    // movió como máximo 6 niveles sumando R+G+B (media 1.8). Sigue físico
+    // por specularIntensity; el BSDF de clearcoat ya no entra al programa.
     new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.04,
-      clearcoat: 0.035, clearcoatRoughness: 0.88, envMapIntensity: 0.24, specularIntensity: 0.52 }),
+      envMapIntensity: 0.24, specularIntensity: 0.52 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, envMapIntensity: 0.82 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.90, metalness: 0.62, envMapIntensity: 0.95 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89, side: THREE.DoubleSide, emissive: 0x16200c, emissiveIntensity: 0.5 }),
@@ -103,12 +109,14 @@ export class ArenaSurfaces {
       mat.map = diff;
       mat.normalMap = normal;
       mat.normalScale.setScalar([0.42, 0.74, 0.47][index]);
-      if (index === SURFACE.floor) {
-        // ARM multiplies the roughness and would undo the matte base. Leave
-        // damp highlights to the local streaks instead of coating the slab.
-        mat.aoMap = arm;
-        mat.aoMapIntensity = 0.38;
-      } else {
+      // Canal 0 es `uv`, el único atributo que escribe la arena. Sin esto
+      // Three buscaría uv1 y la oclusión muestrearía la esquina de la textura.
+      arm.channel = 0;
+      mat.aoMap = arm;
+      mat.aoMapIntensity = AO_INTENSITY;
+      if (index !== SURFACE.floor) {
+        // En el piso el ARM multiplicaría la rugosidad y desharía la base
+        // mate. Muro y metal sí usan G/B, y el R queda como oclusión.
         mat.roughnessMap = mat.metalnessMap = arm;
         mat.metalness = index === SURFACE.metal ? 0.66 : 1;
       }

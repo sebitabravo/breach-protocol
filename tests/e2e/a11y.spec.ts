@@ -14,6 +14,14 @@ test('the pause screen is a modal dialog and focus lands on Continuar', async ({
   const dialog = page.getByRole('dialog', { name: 'Pausa' });
   await expect(dialog).toHaveAttribute('aria-modal', 'true');
   await expect(page.locator('#screen-pause [data-action="resume"]')).toBeFocused();
+  const first = page.locator('#screen-pause [data-tab="game"]');
+  const last = page.locator('#screen-pause [data-action="menu"]');
+  await first.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(last).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(first).toBeFocused();
+  await page.locator('#screen-pause [data-action="resume"]').focus();
   await page.keyboard.press('Enter');
   await screenIs(page, 'playing');
 });

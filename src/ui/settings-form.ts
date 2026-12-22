@@ -2,7 +2,8 @@
  * Enlaza los controles de ajustes (pausa y calibración) con `Settings`. No guarda
  * nada: reporta cambios como parches y se resincroniza desde el estado real.
  */
-import { GFX_EFFECTS, type FrameRate, type GfxOverride, type Quality, type Settings } from '../core/settings';
+import { GFX_EFFECTS, type ColorVision, type FrameRate, type GfxOverride, type Quality, type Settings } from '../core/settings';
+import { BIND_ACTIONS, bindLabel, rebind, type BindAction, type Binds, DEFAULT_BINDS } from '../input/bindings';
 import { byId } from './dom';
 
 export interface SettingsFormHooks {
@@ -38,6 +39,10 @@ function isChecked(node: Field): boolean {
 }
 
 export class SettingsForm {
+  private binds: Binds = { ...DEFAULT_BINDS };
+  private locale: 'es' | 'en' = 'es';
+  private capturing: BindAction | null = null;
+
   constructor(
     private readonly root: HTMLElement,
     private readonly hooks: SettingsFormHooks,
@@ -68,6 +73,10 @@ export class SettingsForm {
     bind('set-fps', (node) => this.hooks.onPatch({ frameRate: node.value as FrameRate }));
     bind('set-motion', (node) => this.hooks.onPatch({ reduceMotion: isChecked(node) }));
     bind('set-flashes', (node) => this.hooks.onPatch({ reduceFlashes: isChecked(node) }));
+    bind('set-ads-toggle', (node) => this.hooks.onPatch({ adsToggle: isChecked(node) }));
+    bind('set-run-toggle', (node) => this.hooks.onPatch({ runToggle: isChecked(node) }));
+    bind('set-interact-toggle', (node) => this.hooks.onPatch({ interactToggle: isChecked(node) }));
+    bind('set-cvd', (node) => this.hooks.onPatch({ colorVision: node.value as ColorVision }));
     bind('set-telemetry', (node) => this.hooks.onTelemetry(isChecked(node)));
     bind('set-audio', (node) => this.hooks.onPatch({ audioEnabled: isChecked(node) }));
     bind('set-volume', (node) => this.hooks.onPatch({ volume: Number(node.value) }));
@@ -101,6 +110,26 @@ export class SettingsForm {
       },
       { signal },
     );
+    this.root.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-bind]');
+      if (!button?.dataset.bind) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.capturing = button.dataset.bind as BindAction;
+      button.textContent = '…';
+    }, { signal });
+    window.addEventListener('keydown', (event) => {
+      if (!this.capturing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const action = this.capturing;
+      this.capturing = null;
+      if (event.code === 'Escape' || event.code === 'F3') {
+        this.paintBinds();
+        return;
+      }
+      this.hooks.onPatch({ binds: rebind(this.binds, action, event.code) });
+    }, { capture: true, signal });
   }
 
   sync(view: SettingsView): void {
@@ -117,6 +146,13 @@ export class SettingsForm {
     set('set-fps', settings.frameRate);
     set('set-motion', settings.reduceMotion);
     set('set-flashes', settings.reduceFlashes);
+    set('set-ads-toggle', settings.adsToggle);
+    set('set-run-toggle', settings.runToggle);
+    set('set-interact-toggle', settings.interactToggle);
+    this.binds = settings.binds;
+    this.locale = settings.locale;
+    this.paintBinds();
+    set('set-cvd', settings.colorVision);
     set('set-telemetry', view.telemetry);
     set('set-audio', settings.audioEnabled);
     set('set-volume', settings.volume);
@@ -130,7 +166,7 @@ export class SettingsForm {
     set('set-aimassist', settings.aimAssistTouch);
     for (const effect of GFX_EFFECTS) {
       const key = `gfx${effect[0].toUpperCase()}${effect.slice(1)}` as keyof Settings;
-      set(`set-gfx-${effect}`, settings[key]);
+      set(`set-gfx-${effect}`, settings[key] as string);
     }
     // Los rótulos del grupo gráfico viven en el catálogo de i18n y se aplican
     // declarativamente (data-i18n / data-i18n en las options); no hay mapa local.
@@ -152,5 +188,13 @@ export class SettingsForm {
       node.classList.toggle('is-active', active);
       node.setAttribute('aria-checked', active ? 'true' : 'false');
     });
+  }
+
+  private paintBinds(): void {
+    for (const action of BIND_ACTIONS) {
+      const button = this.root.querySelector<HTMLButtonElement>(`[data-bind="${action}"]`);
+      if (!button || this.capturing === action) continue;
+      button.textContent = bindLabel(this.binds[action], this.locale);
+    }
   }
 }

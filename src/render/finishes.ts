@@ -39,7 +39,18 @@ export function applyFinishes(material: THREE.MeshStandardMaterial): void {
         #ifdef USE_METALNESSMAP
           metalnessFactor *= mix(1.0, texture2D(metalnessMap, vMetalnessMapUv).b, finishMap);
         #endif`)
+      // El mismo ARM alimenta la oclusión. Sin esta máscara, goma y vidrio
+      // heredarían las juntas del metal porque comparten el material.
+      .replace('#include <aomap_fragment>', `
+        #ifdef USE_AOMAP
+          float ambientOcclusion = ( texture2D( aoMap, vAoMapUv ).r - 1.0 ) * aoMapIntensity * finishMap + 1.0;
+          reflectedLight.indirectDiffuse *= ambientOcclusion;
+          #if defined( USE_ENVMAP ) && defined( STANDARD )
+            float dotNV = saturate( dot( geometryNormal, geometryViewDir ) );
+            reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNV, ambientOcclusion, material.roughness );
+          #endif
+        #endif`)
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * finishMap;'));
   };
-  material.customProgramCacheKey = () => 'bp-industrial-finishes';
+  material.customProgramCacheKey = () => 'bp-industrial-finishes-ao';
 }

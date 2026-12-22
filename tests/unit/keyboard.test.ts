@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_BINDS } from '../../src/input/bindings';
 import { KeyboardState, shouldPreventDefault } from '../../src/input/keyboard';
 
 describe('KeyboardState', () => {
@@ -14,6 +15,15 @@ describe('KeyboardState', () => {
     expect(kb.consumeJump()).toBe(true);
     kb.keyDown('Space', true);
     expect(kb.consumeJump()).toBe(false);
+  });
+
+  it('arms a rebound reload key and ignores the old one', () => {
+    const kb = new KeyboardState();
+    const binds = { ...DEFAULT_BINDS, reload: 'KeyF' };
+    kb.keyDown('KeyR', false, true, binds);
+    expect(kb.consumeReload()).toBe(false);
+    kb.keyDown('KeyF', false, true, binds);
+    expect(kb.consumeReload()).toBe(true);
   });
 
   it('arms reload and weapon switch on first press', () => {

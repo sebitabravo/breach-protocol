@@ -20,7 +20,7 @@ async function start(page: Page) {
 
 /** Feed real fixed ticks, in bounded chunks independent of GPU speed. */
 async function drive(page: Page, yaw: number, x?: number, z?: number) {
-  return page.evaluate(({ yaw, x, z, I, INPUT_LEN }) => {
+  const position = await page.evaluate(({ yaw, x, z, I, INPUT_LEN }) => {
     const { engine } = window.__BREACH__ as unknown as { engine: Engine };
     const { state } = engine;
     const input = new Float32Array(INPUT_LEN);
@@ -44,6 +44,9 @@ async function drive(page: Page, yaw: number, x?: number, z?: number) {
     }
     return { x: state.px, z: state.pz };
   }, { yaw, x, z, I, INPUT_LEN });
+  // Los ticks corren fuera del loop: el marcador se mueve recién cuando el juego dibuja con la pose nueva.
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  return position;
 }
 
 async function enterTerminalStep(page: Page) {
