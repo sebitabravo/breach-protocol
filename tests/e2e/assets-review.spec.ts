@@ -343,6 +343,7 @@ test.describe('streamed arena art on desktop', () => {
   });
 
   test('keeps the entire weapon silhouette visible when walking flush into the pillar, at hip and in ADS', async ({ page }) => {
+    test.setTimeout(120_000); // Sondea dos poses en calidad alta con WebGL por software.
     const errors = await setup(page, 'high');
     await practice(page);
     const hip = await wallPose(page, false);

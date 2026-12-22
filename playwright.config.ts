@@ -10,7 +10,8 @@ const softwareGl = { args: ['--enable-unsafe-swiftshader'] };
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
-  fullyParallel: false,
+  // Con un worker no corre nada en paralelo; permite que --shard reparta por prueba y no por archivo.
+  fullyParallel: true,
   // Cada spec levanta un contexto WebGL headless; en paralelo compiten por la GPU
   // emulada y el arranque se vuelve lento e inestable. Un worker lo hace determinista.
   workers: 1,

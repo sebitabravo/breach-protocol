@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { playFromLanding, screenIs } from './support';
+import { playFromLanding, screenIs, seedStorage } from './support';
 
+/** Aquí se mide entrada, estado y buffer, no imagen: en calidad alta cada frame por software tarda segundos. */
 async function startRun(page: Page): Promise<void> {
+  await seedStorage(page, { tutorialSeen: false });
   await page.goto('/');
   await playFromLanding(page);
 }
