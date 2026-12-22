@@ -60,24 +60,12 @@ jobs:
       - name: Build (wasm + tsc + vite)
         run: bun run build
 
-  # Un worker por runner: dos contextos WebGL por software compiten por la CPU. Se reparte entre
-  # runners. El perfil de iPhone corre en macOS porque WebKit de Linux no compone el canvas igual.
+  # En macOS porque el runner expone Metal: con WebGL por software la suite tardaba 80 minutos en Ubuntu
+  # y los specs de calidad alta no terminaban. Es además donde se valida el perfil de iPhone (WebKit).
   e2e:
-    name: E2E (${{ matrix.name }})
-    runs-on: ${{ matrix.os }}
+    name: E2E (Playwright)
+    runs-on: macos-15
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: chromium 1/6, os: ubuntu-24.04, browser: chromium, args: '--project=chromium --shard=1/6' }
-          - { name: chromium 2/6, os: ubuntu-24.04, browser: chromium, args: '--project=chromium --shard=2/6' }
-          - { name: chromium 3/6, os: ubuntu-24.04, browser: chromium, args: '--project=chromium --shard=3/6' }
-          - { name: chromium 4/6, os: ubuntu-24.04, browser: chromium, args: '--project=chromium --shard=4/6' }
-          - { name: chromium 5/6, os: ubuntu-24.04, browser: chromium, args: '--project=chromium --shard=5/6' }
-          - { name: chromium 6/6, os: ubuntu-24.04, browser: chromium, args: '--project=chromium --shard=6/6' }
-          - { name: mobile, os: ubuntu-24.04, browser: chromium, args: '--project=mobile-landscape --project=mobile-portrait' }
-          - { name: safari-mobile, os: macos-15, browser: webkit, args: '--project=safari-mobile' }
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -94,18 +82,17 @@ jobs:
           workspaces: core
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      - name: Install Playwright browser
-        run: bunx playwright install --with-deps ${{ matrix.browser }}
+      - name: Install Playwright chromium and webkit
+        run: bunx playwright install chromium webkit
       # Sin esta preferencia, Tab en WebKit de macOS salta los botones y los specs de teclado no miden nada.
       - name: Enable full keyboard access
-        if: runner.os == 'macOS'
         run: defaults write NSGlobalDomain AppleKeyboardUIMode -int 3
       - name: E2E (Playwright)
-        run: bun run test:e2e ${{ matrix.args }}
+        run: bun run test:e2e
       - name: Upload e2e artifacts on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-${{ strategy.job-index }}
+          name: e2e-test-results
           path: test-results/
           retention-days: 7

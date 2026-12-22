@@ -626,7 +626,6 @@ test.describe('landing shell', () => {
 
 for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]) {
   test(`${width}×${height}: mission screens and HUD fit`, async ({ page }) => {
-    test.setTimeout(120_000); // Recorre doce pantallas en calidad alta con WebGL por software.
     await page.setViewportSize({ width, height });
     const errors = await setup(page);
     if (width === 1280) await shot(page, 'menu');

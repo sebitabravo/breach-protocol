@@ -1,9 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { playFromLanding, screenIs, seedStorage } from './support';
+import { playFromLanding, screenIs } from './support';
 
-/** Aquí se mide entrada, estado y buffer, no imagen: en calidad alta cada frame por software tarda segundos. */
 async function startRun(page: Page): Promise<void> {
-  await seedStorage(page, { tutorialSeen: false });
   await page.goto('/');
   await playFromLanding(page);
 }
@@ -260,7 +258,9 @@ test('resizing to a much smaller viewport and back ends playable with no stuck i
   await page.setViewportSize(small);
   await expect.poll(async () => {
     const state = await live(page);
-    return state.screen === 'playing' && state.clientW === small.width && state.clientH === small.height;
+    // El buffer se ajusta un frame después que el layout: se espera a los dos.
+    return state.screen === 'playing' && state.clientW === small.width && state.clientH === small.height
+      && state.canvasW !== before.canvasW;
   }).toBe(true);
   const shrunk = await live(page);
   expectBufferTracks(shrunk, small);
