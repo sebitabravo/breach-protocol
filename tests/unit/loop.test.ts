@@ -99,6 +99,16 @@ describe('FixedStepLoop', () => {
     expect(capped.present(1, '60')).toBe(false);
   });
 
+  it('a frame without a measurable interval still draws, and does not spend the cap', () => {
+    const pacer = new FramePacer();
+    expect(pacer.present(0, '60')).toBe(true);
+    expect(pacer.present(1000 / 120, '60')).toBe(true);
+    // Al reanudar, el primer rAF puede traer una marca anterior al reloj guardado.
+    expect(pacer.present(-3, '60')).toBe(true);
+    expect(pacer.present(1000 / 120, '60')).toBe(false);
+    expect(pacer.present(1000 / 120, '60')).toBe(true);
+  });
+
   it('reset clears pending time', () => {
     const loop = new FixedStepLoop();
     loop.advance(1 / 120);

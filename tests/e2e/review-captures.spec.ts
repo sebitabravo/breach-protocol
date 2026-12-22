@@ -16,9 +16,15 @@ test.describe('390×844 progression and objective', () => {
     const distance = page.locator('#hud-objective-distance');
     await expect(distance).toHaveText('18 m');
     await page.screenshot({ path: `${SHOT_DIR}/review-390x844-objective.png` });
+    // A velocidad real el rótulo pasa por cada metro en ~200 ms: se registran todos en vez de sondear uno.
+    await distance.evaluate((node) => {
+      const seen: string[] = [];
+      Reflect.set(window, '__distances', seen);
+      new MutationObserver(() => seen.push(node.textContent ?? '')).observe(node, { childList: true, characterData: true, subtree: true });
+    });
     await page.keyboard.down('KeyW');
     try {
-      await expect(distance).toHaveText('16 m');
+      await expect.poll(() => page.evaluate(() => Reflect.get(window, '__distances') as string[])).toContain('16 m');
     } finally {
       await page.keyboard.up('KeyW');
     }

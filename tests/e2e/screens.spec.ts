@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { VIEWPORTS, mockApi, openHowToPlay, screenIs, seedStorage, shot, visibleBox, type Viewport } from './support';
+import { VIEWPORTS, mockApi, openHowToPlay, screenIs, seedStorage, shot, startPractice, visibleBox, type Viewport } from './support';
 
 const PROGRESS_CLEARED = {
   sectors: [
@@ -225,6 +225,17 @@ for (const viewport of VIEWPORTS) {
 
       const pairs = viewport.mobile ? [...HUD_TOUCH_PAIRS, ...HUD_DESKTOP_PAIRS] : HUD_DESKTOP_PAIRS;
       expect(await overlapping(page, pairs)).toEqual([]);
+    });
+
+    test('the HUD keeps the longest clock label apart from the objective', async ({ page }) => {
+      await seedStorage(page, { tutorialSeen: true, progress: PROGRESS_CLEARED });
+      await mockApi(page, {});
+      await page.goto('/');
+      await startPractice(page);
+      // Práctica y supervivencia cuentan hacia arriba: su rótulo es el más ancho del reloj.
+      await expect(page.locator('#hud-time-label')).toHaveText('transcurrido');
+      await expectHudVisible(page, ['.hud__block--objective', '.hud__block--right']);
+      expect(await overlapping(page, HUD_DESKTOP_PAIRS)).toEqual([]);
     });
 
     test('the boot fallback screen appears when the core cannot load', async ({ page }) => {

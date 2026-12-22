@@ -34,11 +34,9 @@ jobs:
         run: cargo build --release --target wasm32-unknown-unknown --manifest-path core/Cargo.toml --locked
 
   web:
-    name: Web shell (typecheck, unit, build, e2e)
+    name: Web shell (typecheck, unit, build)
     runs-on: ubuntu-24.04
-    # 144 pruebas de navegador, un worker, WebGL headless. En un M3 local
-    # rondan los 15 s cada una; el runner de Ubuntu necesita margen.
-    timeout-minutes: 90
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -59,11 +57,37 @@ jobs:
         run: bun run typecheck
       - name: Unit tests (Vitest)
         run: bun run test:unit
-      - name: Install Playwright chromium and webkit
-        run: bunx playwright install --with-deps chromium webkit
       - name: Build (wasm + tsc + vite)
         run: bun run build
-      - name: E2E smoke (Playwright)
+
+  # En macOS porque el runner expone Metal: con WebGL por software la suite tardaba 80 minutos en Ubuntu
+  # y los specs de calidad alta no terminaban. Es además donde se valida el perfil de iPhone (WebKit).
+  e2e:
+    name: E2E (Playwright)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.4-${{ hashFiles('bun.lock') }}
+      - name: Install wasm32 target
+        run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Install Playwright chromium and webkit
+        run: bunx playwright install chromium webkit
+      # Sin esta preferencia, Tab en WebKit de macOS salta los botones y los specs de teclado no miden nada.
+      - name: Enable full keyboard access
+        run: defaults write NSGlobalDomain AppleKeyboardUIMode -int 3
+      - name: E2E (Playwright)
         run: bun run test:e2e
       - name: Upload e2e artifacts on failure
         if: failure()

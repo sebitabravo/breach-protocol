@@ -3,6 +3,13 @@ import { defineConfig, devices } from '@playwright/test';
 // Puerto configurable para poder correr varias suites en paralelo (worktrees).
 const port = Number(process.env.PW_PORT ?? 4173);
 
+// En macOS, headless usa SwiftShader aunque haya GPU: un frame en calidad alta tarda ~600 ms y los specs
+// pesados mueren por timeout. Con Metal tardan segundos. Sin GPU se declara el WebGL por software, que
+// Chromium si no activa solo y avisa por consola, y varios specs exigen una consola sin mensajes.
+const webgl = {
+  args: process.platform === 'darwin' ? ['--use-angle=metal', '--ignore-gpu-blocklist'] : ['--enable-unsafe-swiftshader'],
+};
+
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
@@ -18,6 +25,7 @@ export default defineConfig({
       testIgnore: /mobile-.*\.spec\.ts/,
       use: {
         browserName: 'chromium',
+        launchOptions: webgl,
         baseURL: `http://localhost:${port}`,
         // Pointer lock is unavailable headless; touch is a first-class path.
         hasTouch: true,
@@ -32,6 +40,7 @@ export default defineConfig({
       testMatch: /mobile-.*\.spec\.ts/,
       use: {
         ...devices['Pixel 7 landscape'],
+        launchOptions: webgl,
         baseURL: `http://localhost:${port}`,
         screenshot: 'only-on-failure',
       },
@@ -45,6 +54,7 @@ export default defineConfig({
         ...devices['iPhone 13'],
         browserName: 'chromium',
         defaultBrowserType: 'chromium',
+        launchOptions: webgl,
         baseURL: `http://localhost:${port}`,
         screenshot: 'only-on-failure',
       },

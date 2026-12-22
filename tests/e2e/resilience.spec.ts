@@ -258,7 +258,9 @@ test('resizing to a much smaller viewport and back ends playable with no stuck i
   await page.setViewportSize(small);
   await expect.poll(async () => {
     const state = await live(page);
-    return state.screen === 'playing' && state.clientW === small.width && state.clientH === small.height;
+    // El buffer se ajusta un frame después que el layout: se espera a los dos.
+    return state.screen === 'playing' && state.clientW === small.width && state.clientH === small.height
+      && state.canvasW !== before.canvasW;
   }).toBe(true);
   const shrunk = await live(page);
   expectBufferTracks(shrunk, small);
@@ -313,7 +315,7 @@ test('visibilitychange to hidden and back ends playable with no stuck input or s
   await page.keyboard.press('Escape');
 
   await expectPlayableCleared(page, { width: 1280, height: 800 });
-  expect((await live(page)).tick).toBeGreaterThan(frozen);
+  await expect.poll(async () => (await live(page)).tick).toBeGreaterThan(frozen);
   await expectFreshInput(page);
   expect(errors).toEqual([]);
 });
@@ -346,7 +348,7 @@ test('webglcontextlost then webglcontextrestored mid-match ends playable with no
   await page.locator('#screen-pause [data-action="resume"]').click();
 
   await expectPlayableCleared(page, { width: 1280, height: 800 });
-  expect((await live(page)).tick).toBeGreaterThan(frozen);
+  await expect.poll(async () => (await live(page)).tick).toBeGreaterThan(frozen);
   await expectFreshInput(page);
   expect(errors).toEqual([]);
 });
