@@ -552,7 +552,8 @@ test.describe('landing shell', () => {
     // Hold back the engine: the landing shell must not need the renderer to paint.
     await page.route(/\/assets\/game-[^/]+\.js$/, () => {});
     await seedStorage(page, { tutorialSeen: true, progress: { sectors: [{ wins: 1 }] } });
-    await page.goto('/');
+    // El motor retenido es un subrecurso pendiente: en WebKit de macOS el evento load no llega nunca.
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#app')).toHaveAttribute('data-screen', 'shell');
     expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
     const menu = page.locator('#screen-menu');
