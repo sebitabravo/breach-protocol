@@ -1,10 +1,12 @@
-# SEBITA: BREACH PROTOCOL
+# SEBITA · Breach Protocol
 
-FPS arcade para un jugador que corre en el navegador sin plugins: **Three.js 0.181 / WebGL 2**, HUD en DOM/CSS y un núcleo determinista en **Rust/WebAssembly a 60 Hz de paso fijo**.
+Eres el operador de contención 07. Reactiva los terminales antes de que ARGOS complete la purga.
+Las personas que siguen en criopreservación dependen de ti.
 
-Eres el operador de contención 07. Reactiva los terminales de control para detener la purga y mantener con vida a las personas en criopreservación. ARGOS no se rebeló: está cumpliendo una orden de reducción de costos.
+**[Jugar en el navegador](https://sebitabravo.github.io/breach-protocol/)** · [Ejecutar en local](#cómo-ejecutarlo) · [Rendimiento](docs/PERFORMANCE_REPORT.md)
 
-Se juega en el navegador, sin instalar nada: <https://sebitabravo.github.io/breach-protocol/>. La partida local no usa el ranking.
+FPS para un jugador. Three.js y WebGL 2 dibujan el escenario, el HUD usa HTML y CSS y la simulación
+en Rust y WebAssembly avanza a **60 pasos por segundo**. La partida local funciona sin clasificación.
 
 ![Vista de la arena con el HUD, el primer terminal señalado y la PB-01 en primer plano](docs/captures/sector-01-gameplay.webp)
 
