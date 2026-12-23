@@ -179,24 +179,6 @@
   white-space: nowrap;
 }
 
-.menu__operator {
-  display: none;
-}
-
-@media (min-height: 680px) {
-  .menu__operator {
-    display: block;
-    width: 100%;
-    aspect-ratio: 24 / 7;
-    max-height: 120px;
-  }
-
-  /* Leave the cold shell free of artwork requests until the game is ready. */
-  #app[data-screen="menu"] .menu__operator {
-    background: url("/operador.webp") center 35% / cover no-repeat;
-  }
-}
-
 .menu__tagline {
   font-size: var(--fs-caption);
   color: var(--subtle);

@@ -1,7 +1,5 @@
 # SEBITA · Breach Protocol
 
-![El operador 07 atraviesa el sector de criopreservación.](public/operador.webp)
-
 Eres el operador de contención 07. Reactiva los terminales antes de que ARGOS complete la purga.
 Las personas que siguen en criopreservación dependen de ti.
 
