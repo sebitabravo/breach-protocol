@@ -1,0 +1,142 @@
+{
+ "blender": "5.3.0",
+ "materials": [
+  {
+   "name": "robot.joint",
+   "color": [
+    0.007,
+    0.0103,
+    0.0144
+   ],
+   "roughness": 0.82,
+   "metalness": 0.1,
+   "glow": false
+  },
+  {
+   "name": "robot.steel",
+   "color": [
+    0.2747,
+    0.3613,
+    0.4233
+   ],
+   "roughness": 0.34,
+   "metalness": 0.8,
+   "glow": false
+  },
+  {
+   "name": "robot.accent",
+   "color": [
+    0.3325,
+    0.0242,
+    0.0252
+   ],
+   "roughness": 0.5,
+   "metalness": 0.15,
+   "glow": false
+  },
+  {
+   "name": "robot.armor.edge",
+   "color": [
+    0.2542,
+    0.3005,
+    0.3278
+   ],
+   "roughness": 0.4,
+   "metalness": 0.55,
+   "glow": false
+  },
+  {
+   "name": "robot.armor",
+   "color": [
+    0.0782,
+    0.0953,
+    0.107
+   ],
+   "roughness": 0.55,
+   "metalness": 0.3,
+   "glow": false
+  },
+  {
+   "name": "robot.plate.edge",
+   "color": [
+    0.5647,
+    0.5906,
+    0.5776
+   ],
+   "roughness": 0.4,
+   "metalness": 0.35,
+   "glow": false
+  },
+  {
+   "name": "robot.plate",
+   "color": [
+    0.305,
+    0.3231,
+    0.3095
+   ],
+   "roughness": 0.52,
+   "metalness": 0.12,
+   "glow": false
+  },
+  {
+   "name": "robot.eye",
+   "color": [
+    1.0,
+    0.0437,
+    0.0685
+   ],
+   "roughness": 0.4,
+   "metalness": 0.0,
+   "glow": true
+  },
+  {
+   "name": "robot.glass",
+   "color": [
+    0.0015,
+    0.0024,
+    0.0033
+   ],
+   "roughness": 0.14,
+   "metalness": 0.1,
+   "glow": false
+  }
+ ],
+ "meshes": [
+  {
+   "name": "scout",
+   "vertices": 2708,
+   "indices": 6030,
+   "min": [
+    -0.386,
+    -0.42,
+    -0.232457
+   ],
+   "grid": 0.0001,
+   "offset": 0
+  },
+  {
+   "name": "sentinel",
+   "vertices": 2920,
+   "indices": 6438,
+   "min": [
+    -0.516,
+    -0.68,
+    -0.274
+   ],
+   "grid": 0.0001,
+   "offset": 55388
+  },
+  {
+   "name": "interceptor",
+   "vertices": 2351,
+   "indices": 5250,
+   "min": [
+    -0.276,
+    -0.96,
+    -0.25
+   ],
+   "grid": 0.0001,
+   "offset": 114984
+  }
+ ]
+}

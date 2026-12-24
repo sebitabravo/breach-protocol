@@ -18,6 +18,8 @@
 mod arena;
 mod daily;
 mod enemy;
+#[cfg(test)]
+mod fairness;
 mod maps;
 mod math;
 mod player;

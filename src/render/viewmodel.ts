@@ -1,22 +1,26 @@
 /**
- * Camera-local weapon rig. Authored weapons are the default; the Kenney GLB
+ * Camera-local weapon rig. The Blender weapons and hands are the default; the Kenney GLB
  * route remains available for asset comparison and fallback.
  */
 import * as THREE from 'three';
 import type { Snapshot } from '../wasm/bridge';
 import { WEAPON } from '../wasm/protocol';
+import { CAMERA_FOV, easeAim } from '../core/optics';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { authorWeapon, weaponMaterials, type AuthoredWeapon } from './authored-weapon';
+import { authorWeapon, isHand, WeaponMaterials, type AuthoredWeapon, type Vec3 } from './authored-weapon';
 import { FINISH } from './finishes';
+import type { ModelMaps } from './models/model-material';
 import { addHardware, COLLAR_FRONT, profileWeapon } from './weapon-hardware';
+import { reloadPose, WeaponMotion, type KickSpec, type ViewMotion } from './weapon-motion';
+
+export { CAMERA_FOV };
 
 const IDENTITY = new THREE.Matrix4();
-export const CAMERA_FOV = 75;
 export const VIEW_FOV = 70;
 export const VIEW_NEAR = 0.025;
 const TAN_HALF = Math.tan(THREE.MathUtils.degToRad(VIEW_FOV / 2));
-const TUCK_DISTANCE = 0.24;
-const TUCK_DROP = 0.060;
+const TUCK_DISTANCE = 0.12;
+const TUCK_DROP = 0.050;
 const TUCK_PITCH = 0.10;
 
 /** Camera-space weapon anchors: hip position, ADS position, muzzle tip, flash size. */
@@ -25,6 +29,8 @@ interface WeaponPose {
   ads: readonly [number, number, number];
   muzzle: readonly [number, number, number];
   flash: number;
+  /** Ancho máximo desde la cadera, en NDC y en apaisado. El alto disponible bajo la mira puede pedir menos. */
+  width: number;
 }
 
 const POSES: Record<number, WeaponPose> = {
@@ -37,6 +43,7 @@ const POSES: Record<number, WeaponPose> = {
     ads: [0, -0.16, -0.45],
     muzzle: [0, 0.02, -0.2],
     flash: 0.24,
+    width: 0.53,
   },
   [WEAPON.carbine]: {
     // hip más alto que el sidearm: a -0.28 la culata y el cargador salían por el borde inferior
@@ -44,6 +51,7 @@ const POSES: Record<number, WeaponPose> = {
     ads: [0, -0.15, -0.5],
     muzzle: [0, 0.03, -0.58],
     flash: 0.3,
+    width: 0.70,
   },
   [WEAPON.shotgun]: {
     // el cañón largo pide el hip más alto: a -0.3 el grip y la culata quedaban fuera del marco
@@ -51,6 +59,7 @@ const POSES: Record<number, WeaponPose> = {
     ads: [0, -0.17, -0.52],
     muzzle: [0, 0.05, -0.62],
     flash: 0.55,
+    width: 0.70,
   },
 };
 
@@ -58,13 +67,30 @@ const POSES: Record<number, WeaponPose> = {
  * the whole mesh (grip included) stays inside the frame and clear of the ammo
  * readout from 16:9 up through 19.5:9. */
 const VIEWMODEL_SCALE = 0.85;
-/** Altura máxima de la recarga (metros): el arma baja al cambiar cargador. */
-const RELOAD_DROP = 0.09;
+/** Recarga: cuánto baja el arma y cuánto se ladea para mostrar el brocal. */
+const RELOAD_DROP = 0.055;
+const RELOAD_PITCH = 0.30;
+const RELOAD_ROLL = 0.26;
+
+const KICKS: Record<number, KickSpec> = {
+  [WEAPON.sidearm]: { back: 0.016, pitch: 0.075, roll: 0.018 },
+  [WEAPON.carbine]: { back: 0.011, pitch: 0.021, roll: 0.012 },
+  [WEAPON.shotgun]: { back: 0.036, pitch: 0.140, roll: 0.030 },
+};
+
+/** Recorrido del cargador al salir y punto de la mano izquierda para tomarlo, en metros del arma. */
+const RELOAD_PATH: Record<number, { mag: Vec3; hand: Vec3 }> = {
+  [WEAPON.sidearm]: { mag: [0, -0.250, 0.070], hand: [0, -0.105, 0.036] },
+  [WEAPON.carbine]: { mag: [0, -0.300, 0.030], hand: [0, -0.120, 0.215] },
+  [WEAPON.shotgun]: { mag: [0, 0, 0], hand: [0.004, -0.030, 0.255] },
+};
 
 interface WeaponView {
   root: THREE.Group;
   pose: WeaponPose;
   modelPose?: WeaponPose;
+  /** Cabeceo que deja la línea de mira paralela al eje de la cámara. */
+  adsPitch?: number;
   points?: THREE.Vector3[];
   aim?: readonly [number, number];
   scale?: number;
@@ -99,12 +125,13 @@ export function fitModel(model: THREE.Object3D, length: number, file: ModelFile)
   return anchor;
 }
 
+/** Vértices que definen el encuadre: el arma, sin las manos (los antebrazos salen del cuadro a propósito). */
 function meshPoints(root: THREE.Object3D): THREE.Vector3[] {
   const points: THREE.Vector3[] = [];
   root.updateMatrixWorld(true);
   root.traverse((part) => {
     const positions = (part as THREE.Mesh).geometry?.getAttribute('position');
-    if (!positions) return;
+    if (!positions || isHand(part)) return;
     for (let i = 0; i < positions.count; ++i) {
       points.push(new THREE.Vector3().fromBufferAttribute(positions, i).applyMatrix4(part.matrixWorld));
     }
@@ -113,7 +140,12 @@ function meshPoints(root: THREE.Object3D): THREE.Vector3[] {
 }
 
 const HIP_ROLL = -0.12;
+/** Brillo de la boca en su punto más caliente: se entibia, no se pone al rojo por tres tiros. */
+const HEAT_GLOW = 0.12;
 const ACTION_DURATION = 0.115;
+
+/** Con más escala la culata pasaría muy cerca del plano cercano y se deformaría. */
+const MAX_SCALE = 1.9;
 
 /** Fit the projected mesh at load/resize, not per frame. A fixed vertical
  * FOV needs different camera-local offsets and scales in portrait. */
@@ -121,11 +153,11 @@ function frameModel(view: WeaponView, aspect: number): void {
   if (!view.points) return;
   const fx = TAN_HALF * aspect;
   const fy = TAN_HALF;
-  const x = aspect < 1 ? 0.44 : 0.42;
+  const x = aspect < 1 ? 0.44 : 0.45;
   // Wide views preserve extra bottom clearance because the silhouette gets taller.
-  const y = aspect < 1 ? -0.40 : -0.45 + THREE.MathUtils.clamp((aspect - 16 / 9) * 0.09, 0, 0.045);
-  // Ancho en NDC: 26 % del viewport en apaisado (la maqueta lo muestra grande, abajo a la derecha); 22 % en vertical.
-  const width = aspect < 1 ? 0.44 : 0.52;
+  const y = aspect < 1 ? -0.40 : -0.425;
+  const width = aspect < 1 ? 0.44 : view.pose.width;
+  const height = 0.80;
   const position = new THREE.Vector3(x * fx, y * fy, -1);
   const euler = new THREE.Euler(0, 0, HIP_ROLL, 'YXZ');
   const rotation = new THREE.Quaternion();
@@ -147,20 +179,32 @@ function frameModel(view: WeaponView, aspect: number): void {
     if (pass === 7) break;
     position.x += (x - (minX + maxX) / 2) * fx * 0.78;
     position.y += (y - (minY + maxY) / 2) * fy * 0.78;
-    // The compact slide needs additional scale on wide displays to retain
-    // the same horizontal footprint as the long guns.
-    const sidearm = view.authored && view.root.name === 'PB-01';
-    // Más grande solo entre 4:3 y 16:9; en ultra ancho el alto disponible bajo la mira no alcanza.
-    const big = aspect >= 1 && aspect <= 16 / 9 + 0.01 ? (sidearm ? 1.04 : 1.12) : 1;
-    const maxScale = (sidearm ? (aspect > 16 / 9 ? 1.28 : 1.18) : 1.24) * big;
-    scale = Math.min(scale * THREE.MathUtils.clamp(width / (maxX - minX), 0.75, 1.25), maxScale);
+    const fit = Math.min(width / (maxX - minX), aspect < 1 ? Infinity : height / (maxY - minY));
+    scale = Math.min(scale * THREE.MathUtils.clamp(fit, 0.75, 1.25), MAX_SCALE);
   }
   view.modelPose = { ...view.pose, hip: [position.x, position.y, position.z], ads: [0, -0.13, -0.79] };
   view.aim = [euler.x, euler.y];
   view.scale = scale;
+  if (view.authored) alignSights(view, view.modelPose);
 }
 
-function disposeMeshes(root: THREE.Object3D, shared: readonly THREE.Material[] = []): void {
+/** Pone alza y punto de mira sobre el centro de la pantalla, con el alza a distancia de ojo. La culata queda
+ * detrás de la cámara, como al apuntar de verdad. */
+function alignSights(view: WeaponView, pose: WeaponPose): void {
+  const { sight: { rear, front }, eyeRelief } = view.authored!.spec;
+  const tilt = Math.atan((front[1] - rear[1]) / (front[2] - rear[2]));
+  const cos = Math.cos(tilt), sin = Math.sin(tilt);
+  view.adsPitch = tilt;
+  view.modelPose = {
+    ...pose,
+    ads: [0, -(rear[1] * cos - rear[2] * sin) * ADS_SCALE, -eyeRelief - (rear[1] * sin + rear[2] * cos) * ADS_SCALE],
+  };
+}
+/** Escala del arma al apuntar: la cadera la agranda por encuadre, la mira va a tamaño real. */
+const ADS_SCALE = 1;
+
+/** El atlas de los modelos es del renderer: acá solo se liberan mallas y materiales propios. */
+function disposeMeshes(root: THREE.Object3D, shared: readonly THREE.Material[] = [], ownsMaps = true): void {
   const resources = new Set<{ dispose(): void }>();
   root.traverse((part) => {
     const mesh = part as THREE.Mesh;
@@ -171,7 +215,7 @@ function disposeMeshes(root: THREE.Object3D, shared: readonly THREE.Material[] =
       if (shared.includes(mat)) continue;
       resources.add(mat);
       const map = (mat as THREE.MeshStandardMaterial).map;
-      if (map) resources.add(map);
+      if (map && ownsMaps) resources.add(map);
     }
   });
   for (const resource of resources) resource.dispose();
@@ -203,12 +247,14 @@ function finishAtlas(model: THREE.Object3D): void {
 }
 
 export class Viewmodel {
+  private readonly motion = new WeaponMotion();
+  /** Solo para la ruta Kenney: herrajes con los mapas de metal de la arena. */
   private readonly metal = new THREE.MeshStandardMaterial({
     vertexColors: true, metalness: FINISH.steel.metalness, roughness: FINISH.steel.roughness, normalScale: new THREE.Vector2(0.022, 0.022),
   });
   private readonly markings = new THREE.MeshBasicMaterial({ vertexColors: true });
-  private readonly materials = weaponMaterials(this.metal, this.markings);
-  private readonly shared = [...new Set(Object.values(this.materials))];
+  private readonly materials = new WeaponMaterials();
+  private readonly shared: readonly THREE.Material[] = [...this.materials.shared, this.metal, this.markings];
   private readonly views = new Map<number, WeaponView>();
   private active: WeaponView | null = null;
   private adsAmount = 0;
@@ -246,6 +292,11 @@ export class Viewmodel {
     }
   }
 
+  /** Atlas de armas y manos; el renderer es dueño de las texturas. */
+  setMaps(maps: ModelMaps): void {
+    if (!this.disposed) this.materials.setMaps(maps);
+  }
+
   /** Borrow the arena's metal textures. ArenaSurfaces owns their disposal. */
   setMetalMaps(metal: THREE.MeshStandardMaterial): void {
     if (!metal.map || this.metal.map === metal.map || this.disposed) return;
@@ -281,7 +332,7 @@ export class Viewmodel {
           anchor.position.z -= (COLLAR_FRONT + 0.004) * model.scale.z;
           view.points = meshPoints(carrier);
           frameModel(view, this.aspect);
-          disposeMeshes(view.root, this.shared);
+          disposeMeshes(view.root, this.shared, false);
           view.authored = undefined;
           view.root.clear().add(carrier);
           view.root.rotation.order = 'YXZ';
@@ -300,7 +351,7 @@ export class Viewmodel {
     this.disposed = true;
     const detached = new THREE.Group();
     for (const { root } of this.views.values()) detached.add(root);
-    disposeMeshes(detached, this.shared);
+    disposeMeshes(detached, this.shared, !this.useAuthored);
     for (const material of this.shared) material.dispose();
     this.views.clear();
     this.active = null;
@@ -318,6 +369,7 @@ export class Viewmodel {
     if (this.active) this.active.root.visible = false;
     this.active = null;
     this.tuckAmount = 0;
+    this.motion.reset();
   }
 
   /** Muzzle flash size for the weapon (world units of the sprite). */
@@ -327,18 +379,25 @@ export class Viewmodel {
     return (view?.pose.flash ?? 0.24) * framing * 0.65;
   }
 
-  /** Pose the weapon for the snapshot; `bobY` is the camera bob this frame. */
-  update(state: Snapshot, dt: number, bobY: number, obstruction = 0, viewToWorld = IDENTITY): void {
+  /**
+   * Pose the weapon for the snapshot; `bobY` is the camera bob this frame. Without `motion`
+   * the weapon holds its exact rest pose (tests and captures rely on it).
+   */
+  update(
+    state: Snapshot, dt: number, bobY: number, obstruction = 0, viewToWorld = IDENTITY, motion?: ViewMotion): void {
     const view = this.views.get(state.weapon) ?? this.views.get(WEAPON.sidearm);
     if (!view) return;
     if (this.active !== view) {
-      if (this.active) this.active.root.visible = false;
+      if (this.active) {
+        this.active.root.visible = false;
+        if (motion) this.motion.equip();
+      }
       this.active = view;
       view.root.visible = true;
     }
     const pose = view.modelPose ?? view.pose;
-    const targetAds = state.ads > 0.5 ? 1 : 0;
-    this.adsAmount += (targetAds - this.adsAmount) * Math.min(dt * 10, 1);
+    // The blend follows the simulation's own ADS ramp, so the sight lands when accuracy does.
+    this.adsAmount = THREE.MathUtils.damp(this.adsAmount, easeAim(state.ads), 45, dt);
     // Faster in than out. Scaling around the eye brings the gun back without
     // inflating it on screen; the drop and dip are the visible tuck.
     this.tuckAmount = THREE.MathUtils.damp(this.tuckAmount, obstruction, obstruction > this.tuckAmount ? 16 : 10, dt);
@@ -346,33 +405,51 @@ export class Viewmodel {
     const reach = 1 - tuck * TUCK_DISTANCE;
 
     const kick = THREE.MathUtils.clamp(state.recoilPitch * 0.58, 0, 0.048);
-    const reload = state.reloading ? Math.sin(state.reloadProgress * Math.PI) : 0;
-    const ads = this.adsAmount;
+    const reload = reloadPose(state.reloading ? state.reloadProgress : 0, view.authored?.spec.pump ?? false);
+    // Recargar saca el arma de la línea de mira: apuntando, el cambio de cargador quedaría fuera de cuadro.
+    const ads = this.adsAmount * (1 - reload.tilt);
+    const busy = state.reloading || ads > 0.05 || state.recoilPitch > 0.002;
+    const move = this.motion.update(dt, ads, busy, motion);
     const model = view.modelPose !== undefined;
     const hip = model ? 1 - ads : 0;
     view.root.position.set(
-      THREE.MathUtils.lerp(pose.hip[0] * (model ? 1 : this.hipScale), pose.ads[0], ads),
+      THREE.MathUtils.lerp(pose.hip[0] * (model ? 1 : this.hipScale), pose.ads[0], ads) + move.x,
       THREE.MathUtils.lerp(pose.hip[1], pose.ads[1], ads) * (model ? 1 : this.screenScale)
-        + bobY * 0.35 - reload * (model ? 0.055 : RELOAD_DROP),
-      THREE.MathUtils.lerp(pose.hip[2], pose.ads[2], ads) + kick,
+        + bobY * 0.35 - reload.tilt * RELOAD_DROP + reload.jolt * 0.006 + move.y,
+      THREE.MathUtils.lerp(pose.hip[2], pose.ads[2], ads) + kick + move.z,
     ).multiplyScalar(reach);
     view.root.position.y -= tuck * TUCK_DROP;
-    view.root.rotation.set((view.aim?.[0] ?? 0) * hip + 0.08 * ads + kick * 0.75 + reload * 0.36 - tuck * TUCK_PITCH,
-      (view.aim?.[1] ?? 0) * hip, HIP_ROLL * hip + bobY * 0.4 + reload * 0.16);
-    view.root.scale.setScalar((view.scale ?? VIEWMODEL_SCALE * this.screenScale) * reach);
-    if (view.authored) {
-      const { action, dot, heat } = view.authored;
-      view.authored.actionTime = Math.max(0, view.authored.actionTime - dt);
-      action.position.z = view.authored.travel * (view.authored.actionTime / ACTION_DURATION) ** 2;
-      view.authored.temperature *= Math.exp(-dt * 3.4);
-      heat.material.emissiveIntensity = view.authored.temperature * 0.55;
-      // Punto rojo del visor, como en la maqueta: tenue en cadera, nítido al apuntar.
-      dot?.material.color.setHex(0xff3b4a).multiplyScalar(0.55 + ads * 1.45);
-    }
+    view.root.rotation.set(
+      (view.aim?.[0] ?? 0) * hip + (view.adsPitch ?? 0.08) * ads + kick * 0.75 + reload.tilt * RELOAD_PITCH
+        - reload.jolt * 0.02 - tuck * TUCK_PITCH + move.pitch,
+      (view.aim?.[1] ?? 0) * hip + move.yaw,
+      HIP_ROLL * hip + bobY * 0.4 + reload.tilt * RELOAD_ROLL + move.roll,
+    );
+    const size = view.scale ?? VIEWMODEL_SCALE * this.screenScale;
+    view.root.scale.setScalar((view.authored ? THREE.MathUtils.lerp(size, ADS_SCALE, ads) : size) * reach);
+    if (view.authored) this.poseParts(view.authored, state.weapon, dt, ads, reload);
     // FX read the posed sockets in the same frame.
     view.root.updateMatrixWorld(true);
     this.viewToWorld.copy(viewToWorld);
     view.worldMuzzle.matrixWorld.multiplyMatrices(this.viewToWorld, view.muzzle.matrixWorld);
+  }
+
+  /** Piezas móviles: corredera, cargador y mano izquierda. */
+  private poseParts(
+    weapon: AuthoredWeapon, id: number, dt: number, ads: number, reload: ReturnType<typeof reloadPose>): void {
+    const { spec, action, dot, heat, mag, left, leftRest } = weapon;
+    weapon.actionTime = Math.max(0, weapon.actionTime - dt);
+    action.position.z = spec.travel * Math.max((weapon.actionTime / ACTION_DURATION) ** 2, reload.rack);
+    const path = RELOAD_PATH[id] ?? RELOAD_PATH[WEAPON.sidearm];
+    mag.position.set(...path.mag).multiplyScalar(reload.mag);
+    mag.rotation.x = -0.35 * reload.mag;
+    mag.visible = reload.mag < 0.97;
+    left.position.set(...path.hand).multiplyScalar(reload.hand).add(leftRest).add(mag.position);
+    if (spec.pump) left.position.z += action.position.z * (1 - reload.hand);
+    weapon.temperature *= Math.exp(-dt * 3.4);
+    heat.material.emissiveIntensity = weapon.temperature * HEAT_GLOW;
+    // La retícula casi no se ve desde la cadera y queda nítida al apuntar.
+    dot?.material.color.setHex(0xff3b4a).multiplyScalar(0.55 + ads * 1.45);
   }
 
   /** Visual-only shot cues; never drive these from the player's input. */
@@ -380,9 +457,10 @@ export class Viewmodel {
     const authored = this.views.get(weaponId)?.authored;
     if (!authored) return;
     authored.actionTime = ACTION_DURATION;
-    authored.action.position.z = authored.travel;
+    authored.action.position.z = authored.spec.travel;
     authored.temperature = Math.min(1, authored.temperature + 0.34);
-    authored.heat.material.emissiveIntensity = authored.temperature * 0.55;
+    authored.heat.material.emissiveIntensity = authored.temperature * HEAT_GLOW;
+    this.motion.fire(KICKS[weaponId] ?? KICKS[WEAPON.sidearm]);
   }
 
   /** Muzzle tip in world space for the given weapon id (written into `out`). */

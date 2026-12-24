@@ -1,6 +1,6 @@
 # ADR 0004 — Bloom con postprocesado en medium y high
 
-- Estado: aceptado, enmendado
+- Estado: aceptado, enmendado (la última, sobre el antialias del canvas, al final)
 - Fecha: 2026-11 (pase de arte procedural)
 - Decide: agente de arte, pendiente de revisión humana
 
@@ -133,3 +133,11 @@ insertó `CinematicGrade` antes del output. `medium` y `high` ya no corren
   `medium` lo crea de nuevo.
 - Medir en hardware real queda pendiente antes de subir el bloom a 5 niveles o
   de subir MSAA a 8×.
+
+## Enmienda — antialias del canvas
+
+El canvas ahora se crea con `antialias: true`. El navegador fija ese valor al crear el contexto, así que no puede
+depender del preset, pero sí puede quedar siempre encendido. Suaviza lo que se dibuja directo al canvas: el cuadro
+completo en `low`, que antes no tenía suavizado, y el arma en `medium` y `high`, que se dibuja después del compositor
+y mostraba los cantos escalonados justo en primer plano. El mundo de `medium` y `high` sigue tomando sus muestras del
+target del compositor. Donde este documento dice que el canvas nunca tiene antialias, vale esta enmienda.

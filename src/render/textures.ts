@@ -19,6 +19,7 @@ export type Canvas2D = Pick<
   | 'textAlign'
   | 'textBaseline'
   | 'globalAlpha'
+  | 'globalCompositeOperation'
   | 'fillRect'
   | 'clearRect'
   | 'save'
@@ -114,6 +115,8 @@ export function paintRadialGlow<T extends CanvasSurface>(factory: SurfaceFactory
   return surface;
 }
 
+/** Alfa con que el atlas marca lo que es metal estampado y no pintura: el material no lo pica. */
+export const METAL_ALPHA = 0.8;
 const ATLAS_W = 1024, ATLAS_H = 512;
 const LEGACY_CONTROL_W = 768;
 export const CONTROL_DECAL_SCALE = LEGACY_CONTROL_W / ATLAS_W;
@@ -134,30 +137,39 @@ export function controlDecalUV(tile: keyof typeof CONTROL_TILES): readonly [numb
   return [x / LEGACY_CONTROL_W, 1 - (y + h) / ATLAS_H, (x + w) / LEGACY_CONTROL_W, 1 - y / ATLAS_H];
 }
 
-/** One 1024×512 texture for hazards, lettering, and Control's surface stamps. */
-export function paintDecalAtlas<T extends CanvasSurface>(factory: SurfaceFactory<T>, label: string, control = false): T | null {
-  const surface = factory(ATLAS_W, ATLAS_H);
+/** La misma tipografía del HUD: la de reserva del sistema cambia de equipo en equipo. */
+const letters = (size: number): string => `bold ${size}px "Geist Mono", ui-monospace, Menlo, monospace`;
+
+/** Nulo si la tipografía ya está. Si no, avisa cuándo llega, para repintar el atlas. */
+export function lettersPending(): Promise<unknown> | null {
+  if (typeof document === 'undefined' || !document.fonts || document.fonts.check(letters(16))) return null;
+  return document.fonts.load(letters(16));
+}
+
+/** One 1024×512 texture for hazards, lettering, and Control's surface stamps; `density` multiplies its pixels. */
+export function paintDecalAtlas<T extends CanvasSurface>(
+  factory: SurfaceFactory<T>, label: string, control = false, density = 1,
+): T | null {
+  const surface = factory(ATLAS_W * density, ATLAS_H * density);
   const ctx = surface?.getContext('2d');
   if (!surface || !ctx) return null;
+  if (density !== 1) ctx.scale(density, density);
   if (control) {
     ctx.save();
     ctx.scale(CONTROL_DECAL_SCALE, 1);
   }
   ctx.fillStyle = 'rgba(255,255,255,1)';
-  ctx.font = 'bold 170px monospace';
+  ctx.font = letters(170);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 512, 128);
   paintHazard(ctx, 0, 256, 1024, 256);
   if (label === 'SECTOR 01') {
     ctx.fillStyle = 'rgba(255,255,255,1)';
-    ctx.font = 'bold 45px monospace';
+    ctx.font = letters(45);
     ctx.fillText('07 // PRESSURE LOCK', 512, 24);
   }
-  const rng = mulberry32(0x5ca1e);
-  for (let i = 0; i < 1900; i += 1) {
-    ctx.clearRect(rng() * 1024, 45 + rng() * 170, 0.7 + rng() * 7, 0.7 + rng() * 3);
-  }
+  // Puentes de la plantilla; el desgaste lo pone el material (ink.ts).
   for (const x of [79, 281, 480, 680, 889]) {
     ctx.clearRect(x, 64, 7, 48);
     ctx.clearRect(x + 4, 147, 7, 45);
@@ -172,7 +184,6 @@ export function paintDecalAtlas<T extends CanvasSurface>(factory: SurfaceFactory
 function paintControlStamps(ctx: Canvas2D): void {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const rng = mulberry32(0x1a9e);
   const stamp = (tile: keyof typeof CONTROL_TILES, draw: (x: number, y: number, w: number, h: number) => void) => {
     const [x, y, w, h] = CONTROL_TILES[tile];
     draw(x, y, w, h);
@@ -181,10 +192,14 @@ function paintControlStamps(ctx: Canvas2D): void {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
   };
-  const wear = (x: number, y: number, w: number, h: number, n: number) => {
-    for (let i = 0; i < n; i++) ctx.clearRect(x + rng() * (w - 9), y + rng() * (h - 5), 1 + rng() * 8, 1 + rng() * 4);
+  /** Baja el alfa del estampado completo: así el material sabe que no es pintura. */
+  const metal = (tile: 'socket' | 'grille' | 'drain', draw: Parameters<typeof stamp>[1]) => {
+    stamp(tile, draw);
+    ctx.globalCompositeOperation = 'destination-out';
+    stamp(tile, (x, y, w, h) => rect(`rgba(0,0,0,${(1 - METAL_ALPHA).toFixed(2)})`, x, y, w, h));
+    ctx.globalCompositeOperation = 'source-over';
   };
-  stamp('chevrons', (x, y, w, h) => {
+  stamp('chevrons', (x, y, w) => {
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 12;
     for (const dy of [10, 49]) {
@@ -195,20 +210,18 @@ function paintControlStamps(ctx: Canvas2D): void {
       ctx.lineTo(x + w - 10, y + dy);
       ctx.stroke();
     }
-    wear(x, y, w, h, 200);
   });
   stamp('lane', (x, y, w, h) => {
     rect('#fff', x + 6, y, w - 12, h);
-    wear(x, y, w, h, 160);
   });
-  stamp('socket', (x, y, w, h) => {
+  metal('socket', (x, y, w, h) => {
     rect('#949494', x + 3, y + 3, w - 6, h - 6);
     rect('#343434', x + 6, y + 6, w - 12, h - 12);
     rect('#d4d4d4', x + 12, y + 20, w - 24, 16);
     rect('#202020', x + 12, y + 25, w - 24, 6);
     for (const dx of [8, w - 12]) for (const dy of [8, h - 12]) rect('#fff', x + dx, y + dy, 4, 4);
   });
-  stamp('grille', (x, y, w, h) => {
+  metal('grille', (x, y, w, h) => {
     rect('#242424', x, y, w, h);
     for (let dy = 6; dy < h - 12; dy += 22) {
       rect('#919191', x + 8, y + dy, w - 16, 9);
@@ -218,7 +231,7 @@ function paintControlStamps(ctx: Canvas2D): void {
     rect('#aaa', x, y, w, 4);
     rect('#666', x, y + h - 4, w, 4);
   });
-  stamp('drain', (x, y, w, h) => {
+  metal('drain', (x, y, w, h) => {
     rect('#aaa', x, y, w, h);
     rect('#666', x + 7, y, w - 14, h);
     rect('#141414', x + 17, y, w - 34, h);
@@ -226,11 +239,10 @@ function paintControlStamps(ctx: Canvas2D): void {
   });
   const stencil = (tile: 'code' | 'hatch', headline: string, subline: string) => stamp(tile, (x, y, w, h) => {
     ctx.fillStyle = '#fff';
-    ctx.font = 'bold 25px monospace';
+    ctx.font = letters(25);
     ctx.fillText(headline, x + w / 2, y + h * 0.32);
-    ctx.font = 'bold 14px monospace';
+    ctx.font = letters(14);
     ctx.fillText(subline, x + w / 2, y + h * 0.77);
-    wear(x, y, w, h, 34);
   });
   stencil('code', 'S-01', 'CONTROL');
   stencil('hatch', 'P-01', 'ACCESO');
@@ -246,7 +258,6 @@ function paintControlStamps(ctx: Canvas2D): void {
       ctx.closePath();
       ctx.fill();
     }
-    wear(x, y, w, h, 110);
   });
 }
 

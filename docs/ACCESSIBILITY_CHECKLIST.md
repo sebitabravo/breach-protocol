@@ -6,7 +6,7 @@ de verificación: Game Accessibility Guidelines (GAG), Xbox Accessibility Guidel
 tecnologías asistivas sigue pendiente.
 
 Estados: **cumple** (implementado y con una prueba o medición citada), **parcial**, **pendiente**,
-**no aplica**.
+**no aplica**, **excepción** (no se cumple a propósito, con el motivo).
 
 ## Visión
 
@@ -25,7 +25,8 @@ Estados: **cumple** (implementado y con una prueba o medición citada), **parcia
 | Pauta | Estado | Evidencia o nota |
 | --- | --- | --- |
 | Reducir movimiento (`prefers-reduced-motion`) | cumple | `reduceMotion` y la preferencia del sistema; apagan el destello de avance del tutorial y el pulso de terminales |
-| Reducir destellos (WCAG 2.3.1 y 2.3.3) | cumple | Ajuste `reduceFlashes` (versión 3 de los ajustes): el pico del destello de daño baja de 0.9 a 0.25. `reduceMotion` y la preferencia del sistema lo implican. `tests/unit/hud-flash.test.ts`, `tests/unit/settings.test.ts` |
+| Reducir destellos (WCAG 2.3.1 y 2.3.3) | cumple | Ajuste `reduceFlashes` (versión 3 de los ajustes): el pico del destello de daño baja de 0.9 a 0.25 y el fogonazo deja de iluminar la sala. `reduceMotion` y la preferencia del sistema lo implican. `tests/unit/hud-flash.test.ts`, `tests/unit/settings.test.ts`, `tests/unit/muzzle-light.test.ts`, `tests/e2e/shot-presentation.spec.ts` |
+| No más de tres destellos por segundo, con el ajuste por defecto (WCAG 2.3.1) | cumple | La luz del fogonazo destella completa solo tras 0,36 s de pausa; en ráfaga se sostiene. Medido en 366 posiciones de los tres sectores: en la peor, el cambio pasa de 0,1 de luminancia relativa en el 19 % de una ventana de un tercio de pantalla, y la norma pone el límite en 25 %. `tests/unit/muzzle-light.test.ts` lo exige a cualquier cadencia. No cubre el destello de la boca, que ocupa menos, ni los disparos enemigos |
 | Advertencia de destellos antes de empezar (`SPEC.md` §4.5) | pendiente | El juego no tiene destellos de más de tres por segundo, pero no hay aviso previo |
 
 ## Audio
@@ -33,7 +34,8 @@ Estados: **cumple** (implementado y con una prueba o medición citada), **parcia
 | Pauta | Estado | Evidencia o nota |
 | --- | --- | --- |
 | Subtítulos | no aplica | No hay voz |
-| Señales sonoras con equivalente visual | parcial | Daño: marcador direccional y destello. Recarga: barra y rótulo. Fin de recarga: solo sonido (`reloadEnd`). Avance de tutorial: sonido más destello |
+| Sonido espacial | cumple | Pasos, disparos y ataques de robots salen desde su posición; el marcador direccional de daño da la misma información sin sonido |
+| Señales sonoras con equivalente visual | parcial | Daño: marcador direccional y destello. Embestida desde fuera de cuadro: galón ámbar, de otra forma y más afuera que el marcador de daño (`combat-readability.spec.ts`). Recarga: barra y rótulo. Fin de recarga: solo sonido (`reloadEnd`). Avance de tutorial: sonido más destello |
 | Control de volumen | cumple | Maestro, efectos e interfaz (`tests/unit/settings.test.ts`). No hay música, así que no hay canal de música |
 
 ## Control
@@ -45,6 +47,7 @@ Estados: **cumple** (implementado y con una prueba o medición citada), **parcia
 | Alternativas a mantener pulsado | parcial | La auto-recarga y la ayuda de puntería táctil existen; apuntar y activar terminales siguen siendo de mantener |
 | Objetivos táctiles ≥44 px | cumple | `touch.css` bajo `#app.is-touch`; `tests/e2e/mobile-layout.spec.ts` mide botones de juego y de pausa en dos proyectos móviles |
 | Mano dominante | cumple | Ajuste zurdo que espeja el cluster |
+| No restringir la orientación (WCAG 1.3.4) | excepción | En teléfono la partida es solo en horizontal: con dos pulgares sobre 390 px de ancho no queda campo de visión. Menús, briefing y resultados funcionan en vertical. Motivo y alcance en el [ADR 0007](adr/0007-landscape-only-on-phones.md). `tests/e2e/mobile-landscape-gate.spec.ts` |
 | Controles sin precisión milimétrica | parcial | Radio de terminal de 1.9 m; sin pruebas con usuarios |
 | Uso con teclado en menús | parcial | Esc retrocede un nivel en lista de sectores, briefing, acerca de, tablero y calibración; la pausa abre con foco en Continuar. Las pestañas no usan roving tabindex |
 

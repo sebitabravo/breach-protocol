@@ -121,8 +121,8 @@ test.describe('objective guidance', () => {
   });
 });
 
-test.describe('portrait objective', () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+test.describe('phone objective', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
 
   test('mobile marker stays clear of the touch HUD and world motion is static', async ({ page }) => {
     test.setTimeout(120_000);
@@ -130,6 +130,8 @@ test.describe('portrait objective', () => {
     const errors = await start(page);
     await expect(page.locator('#app')).toHaveAttribute('data-motion', 'reduce');
     await enterTerminalStep(page);
+    // De costado el campo horizontal es de 118°: hay que girar para que el terminal salga de cuadro.
+    await drive(page, 0.6);
     await expect(page.locator(marker)).toHaveAttribute('data-mode', 'offscreen');
     await checkClear(page);
     await drive(page, -0.60, 11.8, 13);

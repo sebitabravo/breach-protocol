@@ -3,7 +3,7 @@ import type { PerspectiveCamera } from 'three';
 import type { Renderer } from '../../src/render/renderer';
 import type { Engine, WorldEvent } from '../../src/wasm/bridge';
 import { EVT, I, INPUT_LEN } from '../../src/wasm/protocol';
-import { mockApi, screenIs, seedStorage } from './support';
+import { mockApi, screenIs, seedStorage, turnSideways } from './support';
 import { ES } from '../../src/i18n/catalog';
 
 const capture = process.env.PREM_CAPTURE === '1';
@@ -255,7 +255,7 @@ test('a real touch activates pause on release and resumes once', async ({ page, 
   // Playwright WebKit only exposes Input.dispatchTapEvent, so that distinction
   // cannot be injected here. The assertion stays exact on Chromium.
   test.skip(browserName !== 'chromium', 'Playwright WebKit cannot inject touchStart, touchCancel and touchEnd separately. See docs/QA_TEST_PLAN.md.');
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 844, height: 390 });
   await seedStorage(page, { tutorialSeen: true });
   await page.goto('/');
   await screenIs(page, 'menu');
@@ -638,6 +638,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]
     await withinViewport(page, '#screen-about', 'h2, button, .panel');
     await page.locator('#screen-about [data-action="practice"]').tap();
     await screenIs(page, 'playing');
+    await turnSideways(page); // En teléfono la partida es solo en horizontal; menú y resultados, en ambas.
     await withinViewport(page, '#app', '#hud-hp, #hud-ammo, #hud-time, #hud-score, .hud__minimap, #touch-layer button', '#buff-assist');
     if (width === 390) await shot(page, 'mobile');
     if (width === 320) await shot(page, '320');
@@ -653,6 +654,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]
     await screenIs(page, 'playing');
     await page.evaluate(() => Reflect.get(window.__BREACH__!, 'finish').call(window.__BREACH__, true));
     await screenIs(page, 'result');
+    await page.setViewportSize({ width, height });
     await expect(page.getByRole('heading', { name: 'Registro de partida' })).toBeVisible();
     await withinViewport(page, '#screen-result', 'h2, h3, dd, button');
     if (width === 1280) await shot(page, 'results');

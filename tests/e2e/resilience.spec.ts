@@ -235,12 +235,22 @@ test('orientation change mid-match ends playable with no stuck input or screen',
   await startRun(page);
   await holdMoveAndFire(page);
 
-  const rotated = { width: 390, height: 844 };
-  await page.setViewportSize(rotated);
-  await expect.poll(async () => (await live(page)).moveZ).toBe(1);
+  // En teléfono la partida es solo en horizontal: de pie queda en pausa y tapada, sin avanzar.
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.dispatchEvent(new Event('orientationchange')));
+  await screenIs(page, 'pause');
+  await expect(page.locator('#rotate-gate')).toBeVisible();
+  const { tick } = await live(page);
   // El resize de orientación espera 220 ms a que el viewport asiente.
   await page.waitForTimeout(400);
+  expect((await live(page)).tick).toBe(tick);
+
+  const rotated = { width: 844, height: 390 };
+  await page.setViewportSize(rotated);
+  await page.evaluate(() => window.dispatchEvent(new Event('orientationchange')));
+  await page.waitForTimeout(400);
+  await expect(page.locator('#rotate-gate')).toBeHidden();
+  await page.locator('#screen-pause [data-action="resume"]').click();
 
   await expectPlayableCleared(page, rotated);
   await expectFreshInput(page);

@@ -9,7 +9,9 @@ import { MUTATOR_LABEL } from '../world/map';
 import type { Mode } from '../core/screens';
 import type { FeedKind } from '../core/events';
 import { damageBearing } from '../core/bearing';
+import { unseenDashes } from '../core/dash-warning';
 import { FIXED_DT } from '../core/loop';
+import { aimFov, angleToPixels } from '../core/optics';
 import { rgbOf, STATE_COLORS } from '../render/palette';
 import { t, formatClock, formatNumber } from '../i18n/runtime';
 import { byId } from './dom';
@@ -93,6 +95,13 @@ export function damageFlashAlpha(damageAge: number, reduced: boolean): number {
   return fade * (reduced ? 0.25 : 0.9);
 }
 
+export type HitKind = 'body' | 'head' | 'kill';
+
+/** Apertura de la cruz en píxeles: el cono real del disparo proyectado con la lente vigente. */
+export function crosshairGap(spread: number, ads: number, viewportHeight: number): number {
+  return Math.round(Math.min(96, 3 + angleToPixels(spread, viewportHeight, aimFov(ads))));
+}
+
 export class Hud {
   private wave = byId('hud-wave');
   private waveTotal = byId('hud-wave-total');
@@ -125,6 +134,8 @@ export class Hud {
   private damageFlash = byId('damage-flash');
   private damageDir = byId('hud-dmgdir');
   private damageArrow = this.damageDir.querySelector('span')!;
+  private dashArrows = Array.from(byId('hud-dashdir').querySelectorAll('span'));
+  private readonly dashes = new Float32Array(this.dashArrows.length);
   private extraction = byId('hud-extraction');
   private extractionTime = byId('hud-extraction-time');
   private feed = byId('hud-feed');
@@ -189,11 +200,12 @@ export class Hud {
     this.entries = [];
     this.damageUntilTick = -1;
     this.damageDir.hidden = true;
+    for (const arrow of this.dashArrows) arrow.hidden = true;
     window.clearTimeout(this.hitTimer);
     window.clearTimeout(this.hpTimer);
     this.damageSeen = -1;
     delete this.hpTrack.dataset.flash;
-    this.hitMarker.classList.remove('is-hot', 'is-kill');
+    this.hitMarker.classList.remove('is-hot', 'is-kill', 'is-head');
   }
 
   update(state: Snapshot, usingTouch: boolean): void {
@@ -211,8 +223,9 @@ export class Hud {
       const ratio = infinite ? 1 : Math.min(1, state.wave / Math.max(1, state.waveTotal));
       this.waveBar.style.width = `${Math.round(ratio * 100)}%`;
     });
-    this.set('score', Math.round(state.score), () => {
-      this.score.textContent = formatNumber(state.score);
+    const score = Math.round(state.score);
+    this.set('score', score, () => {
+      this.score.textContent = formatNumber(score);
     });
     const shownTime = timed ? state.timeLeft : state.timeElapsed;
     this.set('time', formatClock(shownTime), () => {
@@ -300,7 +313,13 @@ export class Hud {
       this.reloadHint.textContent = hint;
     });
 
-    const gap = Math.round(4 + Math.min(28, state.spread * 520));
+    // Al recargar el arma sale de la línea de mira (viewmodel.ts), así que la cruz vuelve.
+    const aiming = state.ads > 0.6 && !state.reloading;
+    this.set('aiming', aiming, () => {
+      this.crosshair.classList.toggle('is-aiming', aiming);
+    });
+
+    const gap = crosshairGap(state.spread, state.ads, window.innerHeight);
     this.set('gap', gap, () => {
       this.crosshair.style.setProperty('--gap', `${gap}px`);
     });
@@ -335,6 +354,7 @@ export class Hud {
     });
 
     this.updateDamageDirection(state);
+    this.updateDashWarnings(state);
     this.tickFeed();
     if (this.frame % 2 === 0) this.drawMinimap(state);
   }
@@ -350,9 +370,11 @@ export class Hud {
     }
   }
 
-  /** Marca de impacto; `kill` cambia el color a peligro. Ligada a EVT.enemyHit / EVT.enemyDied. */
-  flashHit(kill: boolean): void {
-    this.hitMarker.classList.toggle('is-kill', kill);
+  /** Marca de impacto. Se llama una vez por cuadro con lo más importante que pasó: alternar por cada
+   * perdigón dejaba la animación sin reiniciar cuando la cuenta era par. */
+  flashHit(kind: HitKind): void {
+    this.hitMarker.classList.toggle('is-kill', kind === 'kill');
+    this.hitMarker.classList.toggle('is-head', kind === 'head');
     this.hitMarker.classList.toggle('is-repeat');
     this.hitMarker.classList.add('is-hot');
     window.clearTimeout(this.hitTimer);
@@ -376,6 +398,14 @@ export class Hud {
     const degrees = Math.round(damageBearing(state.yaw, this.playerPosition, this.damageSource) * 1800 / Math.PI) / 10;
     this.set('damageBearing', degrees, () => { this.damageArrow.style.transform = `rotate(${degrees}deg)`; });
     if (this.damageDir.hidden) this.damageDir.hidden = false;
+  }
+
+  private updateDashWarnings(state: Snapshot): void {
+    const count = unseenDashes(state, this.dashes);
+    for (const [i, arrow] of this.dashArrows.entries()) {
+      if (arrow.hidden !== i >= count) arrow.hidden = i >= count;
+      if (i < count) arrow.style.transform = `rotate(${(this.dashes[i] * 180 / Math.PI).toFixed(1)}deg)`;
+    }
   }
 
   private tickFeed(): void {

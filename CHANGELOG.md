@@ -2,6 +2,34 @@
 
 ## Sin publicar
 
+- En teléfono la partida es solo en horizontal. De pie, un aviso pide girar y no corre el tiempo; si se
+  gira a mitad de partida, se pausa. Los menús siguen funcionando en vertical. El juego se puede instalar
+  en la pantalla de inicio y abre a pantalla completa.
+- Robots, armas, manos, racks y torres de frío modelados en Blender, con desgaste, tornillería y marcas
+  horneadas. La luz de cada sector también se hornea: luminarias, rebotes y penumbra.
+- **Los robots miran al jugador.** Antes caminaban de espaldas. También se mueven fluidos a más de 60 Hz,
+  apuntan con el torso, y su cuerpo ya no desaparece si otro ocupa su lugar.
+- El sonido se sintetiza de nuevo: variantes por disparo, posición en el espacio, eco según la sala, pasos
+  propios y de los robots, cada etapa de la recarga y un ambiente por sector.
+- El arma tiene inercia, peso al caminar y retroceso; el campo de visión se cierra al apuntar y la
+  sensibilidad lo acompaña. Un clic hecho justo antes de que el arma esté lista ya no se pierde.
+- El disparo ilumina la sala y el arma, las chispas son trazos y los casquillos tienen tamaño de casquillo.
+  En ráfaga la luz se sostiene en vez de parpadear, y «Reducir destellos» la apaga.
+- La pintura del piso se ve gastada en vez de pixelada, y los rótulos usan la tipografía del juego.
+- Controles táctiles: el stick aparece donde se apoya el pulgar y se puede mover la mira arrastrando desde
+  disparar o apuntar. El HUD del teléfono se rehízo para horizontal.
+- Los enemigos se pueden contrarrestar. Moverse de lado hace fallar al centinela, la embestida del interceptor se
+  esquiva al ver u oír el aviso, y los robots entran por puntos distintos que no están a la vista. Un galón ámbar
+  avisa la embestida que viene de atrás o del costado. Replay y puntuación pasan a v6.
+- El trazo de una bala enemiga que falla termina donde dio, no en el jugador.
+- La puntuación del HUD ya no muestra decimales.
+- El mouse se lee sin la aceleración del sistema donde el navegador lo permite: el mismo recorrido de la mano gira
+  siempre lo mismo. Si la sensibilidad se siente distinta, se corrige en Ajustes.
+- Los avisos de la partida y el subtítulo de la pausa salen en inglés para quien juega en inglés.
+- En Safari, el rótulo del objetivo ya no queda vacío cuando el terminal está detrás de un muro.
+- En el despliegue de Vercel, el piso, los muros y el metal vuelven a tener textura: su política de
+  seguridad impedía descomprimirlas y el juego se quedaba esperando.
+
 - El menú aparece antes de cargar Three.js. La arena orbital se incorpora al
   terminar la carga; si se pulsa Jugar antes, se muestra el progreso y se entra
   sin volver a pulsar. El build de producción ya no incluye sourcemaps.

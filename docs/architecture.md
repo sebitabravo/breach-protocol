@@ -20,6 +20,7 @@ core/src/               Rust — núcleo de simulación (std y libm para matemá
   daily.rs              desafío diario: fecha UTC → mapa y mutador, solo enteros
   sim.rs                Game: modos (misión, overflow, diario, práctica), tick y snapshot
   replay.rs             registro BPL1, re-simulación y hashes de escenarios fijados
+  fairness.rs           solo pruebas: qué puede hacer el jugador contra cada enemigo
   protocol.rs           contrato binario (offsets del snapshot y del input)
   rng.rs                RNG con semilla, determinista
   lib.rs                exportaciones C planas (sin wasm-bindgen)
@@ -31,17 +32,30 @@ src/
   core/quality.ts       controlador adaptativo de calidad con histéresis
   core/settings.ts      ajustes versionados y tolerantes a basura (localStorage)
   core/scores.ts        récord local por modo e input
+  core/landscape.ts     regla de «solo horizontal» en teléfono y bloqueo de orientación
+  core/optics.ts        campo de visión, zoom al apuntar y sensibilidad que lo acompaña
+  core/dash-warning.ts  embestidas que vienen de fuera de cuadro, para el aviso del HUD
   wasm/bridge.ts        carga del módulo, punteros, tick y lectura del snapshot
   wasm/protocol.ts      espejo TS del contrato binario (protocol.rs)
   render/renderer.ts    Three.js: escena, cámara, presets de calidad, draw calls
   render/arena.ts       geometría estática fusionada en lotes
+  render/cladding.ts    módulos de Blender que visten racks y torres
+  render/ink.ts         pintura y rótulos con desgaste en el shader
+  render/light-volume.ts luz horneada por sector, muestreada por píxel
+  render/models/        mallas incrustadas y carga de sus atlas; las escribe art/blender
   render/robot-rig.ts   robots humanoides articulados: piezas, proporciones y solver de poses
   render/enemies.ts     un InstancedMesh por tipo; la pose por pieza vive en una textura
   render/telegraph.ts   halos instanciados y miras agrupadas
   render/viewmodel.ts   modelo de arma en primera persona
+  render/weapon-motion.ts inercia, paso y retroceso visual del arma
+  render/muzzle-light.ts luz del fogonazo, con tope de destellos por segundo
   render/fx.ts          pool de efectos (impactos, fogonazos)
   input/input.ts        pointer lock, teclado, multitouch con pointerId
-  audio/audio.ts        SFX sintetizados con Web Audio (sin archivos)
+  input/fire-buffer.ts  guarda el clic hecho durante el enfriamiento del arma
+  audio/synth.ts        síntesis de cada sonido y sus variantes (sin archivos)
+  audio/audio.ts        mezcla: canales, espacio, reverberación por sala, limitador
+  audio/foley.ts        pasos, saltos y etapas de la recarga: lo que suena sin un evento propio
+  ui/landscape-gate.ts  aviso de girar el teléfono
   ui/hud.ts             actualización del HUD desde el snapshot
   ui/engineering.ts     Engineering Mode: métricas reales
   world/layout.ts       geometría visual; el núcleo provee sólidos y terminales por mapa
@@ -193,21 +207,24 @@ drawing buffer (`PLAY_PIXEL_BUDGET` en `src/render/presets.ts`: 154 k, 540 k y
 daño, cadencia, cargador, reserva, dispersión, retroceso), registrarla en el
 protocolo si introduce un id nuevo (`core/src/protocol.rs::WEAPON` ya tiene
 sidearm=1 y carbine=2, espejo en `src/wasm/protocol.ts::WEAPON`), y darle
-malla y sonido al shell: `src/render/authored-weapon.ts` (viewmodel) y
-`src/audio/audio.ts`. El selector por teclado ya existe en
+malla y sonido al shell: `art/blender/weapons.py` (modelo, ver
+[`art/blender/README.md`](../art/blender/README.md)), `src/render/authored-weapon.ts` (viewmodel) y
+`src/audio/synth.ts`. El selector por teclado ya existe en
 `src/input/input.ts` (`Digit1` / `Digit2`).
 
 **Agregar un enemigo** — nueva FSM en `core/src/enemy.rs` (decide y
 se integra en cada paso fijo; la patrulla avanza de waypoint al llegar o a los 4 s), su `kind` en el protocolo (`ENEMY_KIND` en ambos
 lados) y su entrada en la composición de oleadas (`core/src/waves.rs`). El
 shell ya renderiza cualquier enemigo genérico desde el snapshot
-(`src/render/robot-rig.ts`: piezas por tipo en `boxesFor`, proporciones en `RIGS`).
+(`src/render/robot-rig.ts`: articulaciones y proporciones en `RIGS`; la malla sale de `art/blender/robots.py`).
 
 **Agregar una arena** — definir el mapa jugable (sólidos, terminales, spawns,
 arranque y salida) en `core/src/maps.rs`. El shell lee la tabla de mapa con
 `bp_map_data_ptr` / `bp_map_data_len`; `src/world/layout.ts` añade el detalle
 visual y `src/render/arena.ts` fusiona la geometría estática por material.
-Para cambios de dimensiones, revisar los límites en `core/src/arena.rs`.
+Para cambios de dimensiones, revisar los límites en `core/src/arena.rs`. La luz
+del sector se hornea después con `art/blender/light.py`; sin ese archivo la sala
+usa solo las luces en vivo.
 
 **Agregar un ajuste** — campo en `Settings` + default en `DEFAULT_SETTINGS`
 (`src/core/settings.ts`), sanitizador en `sanitize()`; si cambia el shape,

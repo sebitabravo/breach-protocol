@@ -115,7 +115,8 @@ Medido el 24-11-2026 en Apple M3, macOS, Chromium 141.0.7390.37 con ventana, GPU
 bun run build && bun run bench:frames --label <nombre> --presets low,medium,high --mobile
 ```
 
-`--mobile` ejecuta vertical (390×844 CSS) y horizontal (844×390 CSS) a DPR de dispositivo **3**, con puntero táctil.
+`--mobile` ejecutaba vertical (390×844 CSS) y horizontal (844×390 CSS) a DPR de dispositivo **3**, con puntero táctil.
+Desde el 24-12-2026 mide solo horizontal: en vertical la partida no corre ([ADR 0007](adr/0007-landscape-only-on-phones.md)).
 CDP (`Emulation.setCPUThrottlingRate`) aplica **4×** solo a los 20 s de muestra, después de 3 s de calentamiento.
 En ambos perfiles, práctica en sector 1 con semilla fija, zigzag W + A/D y disparo sostenido (botón táctil en móvil).
 Los draw calls, triángulos y tamaños son del último frame, no percentiles; actores y efectos en ese frame pueden variar.
@@ -411,6 +412,46 @@ ANGLE/Metal, 1600×900 CSS, DPR 2, 20 s tras 3 s de calentamiento. Cero errores.
 
 Los tres quedan bajo p99 18.5 ms. Los draws de esa tabla son el último frame del guion de práctica,
 no el frame de 4 robots. Ese frame, en `grounding.spec.ts`, pasó de 31 a 30/30 (frío y caliente).
+
+## Modelos horneados y luz por sector (24-12-2026)
+
+Rama `feat/blender-models`. Mismo guion de práctica, Apple M3, Chromium 158 **con ventana**, 20 s tras 3 s de
+calentamiento. Cero errores.
+
+| Perfil | Preset | Canvas | fps | rAF p50 / p95 / p99 (ms) | CPU `renderGame` p50 / p95 / p99 (ms) | Draws | Triángulos |
+| --- | --- | --- | ---: | --- | --- | ---: | ---: |
+| Escritorio 1600×900, DPR 2, **antes** | low | 523×294 | 60 | 16.7 / 18.6 / 18.7 | 1.0 / 1.2 / 1.3 | 16 | 50 250 |
+| Escritorio 1600×900, DPR 2, **antes** | medium | 979×551 | 60 | 16.7 / 18.6 / 18.7 | 1.3 / 1.6 / 1.7 | 19 | 50 042 |
+| Escritorio 1600×900, DPR 2, **antes** | high | 1577×887 | 60 | 16.7 / 18.6 / 18.7 | 1.4 / 1.6 / 1.7 | 22 | 50 045 |
+| Escritorio 1600×900, DPR 2 | low | 523×294 | 60 | 16.7 / 18.6 / 18.7 | 1.1 / 1.3 / 1.5 | 15 | 55 322 |
+| Escritorio 1600×900, DPR 2 | medium | 979×551 | 60 | 16.7 / 18.6 / 18.7 | 1.3 / 1.6 / 1.7 | 20 | 55 214 |
+| Escritorio 1600×900, DPR 2 | high | 1577×887 | 60 | 16.7 / 18.6 / 18.7 | 1.3 / 1.6 / 1.7 | 22 | 55 119 |
+| Móvil emulado 844×390, DPR 3, CPU 4× | low | 577×266 | 60 | 16.7 / 18.5 / 18.7 | 0.5 / 1.2 / 1.5 | 14 | 55 208 |
+| Móvil emulado 844×390, DPR 3, CPU 4× | medium | 1081×499 | 60 | 16.7 / 18.5 / 18.7 | 0.8 / 1.4 / 1.8 | 20 | 55 214 |
+| Móvil emulado 844×390, DPR 3, CPU 4× | high | 1477×682 | 60 | 16.7 / 18.6 / 18.7 | 0.9 / 1.4 / 2.1 | 23 | 55 217 |
+
+El p95 y el p99 pasan por unas décimas el objetivo del presupuesto (18.0 y 18.5 ms) **también en la versión anterior**,
+medida el mismo día: es la variación de esta versión de Chromium y macOS, no del render.
+
+El vsync esconde el costo, así que se midió aparte el cuadro completo esperando a la GPU con `readPixels`: el mínimo de
+12 tandas de 30 cuadros, con las dos versiones intercaladas varias veces. Un cuadro cuesta más que antes:
+
+| Preset | Antes (ms) | Ahora (ms) | Draws | Triángulos con 6 robots |
+| --- | --- | --- | --- | --- |
+| low | 0.7 a 1.0 | 1.1 a 1.4 | 18 → 18-19 | 49-57 k → 62-95 k |
+| medium | 1.9 a 2.2 | 2.5 a 2.9 | 24 → 24-25 | igual |
+| high | 3.0 a 3.8 | 4.5 a 5.1 | 27 → 27-28 | igual |
+
+Los rangos son por sector y toman el menor valor visto entre todas las rondas. En este equipo el reloj de la GPU mueve la
+mediana hasta tres veces entre corridas idénticas, y alguna ronda completa salió alta (hasta 9 ms en `high`): sirven para
+comparar las dos versiones, no como garantía de tiempo por cuadro. La luz del fogonazo cuesta 0,13 ms en `high`.
+
+**Descarga.** El chunk del renderer pasa de 57 a 341 kB con gzip porque lleva la geometría. Se suman 2,2 MB de atlas y unos
+100 kB de luz por sector, que se piden después de que el menú responde. En teléfonos los atlas se achican a 1024 al cargarlos:
+las tres familias bajan de unos 120 MB de memoria de video a 40.
+
+**No se midió ningún teléfono ni una GPU integrada.** El margen que queda en un M3 no dice cuánto queda en un equipo modesto;
+ahí decide la calidad automática.
 
 ## Pendiente
 

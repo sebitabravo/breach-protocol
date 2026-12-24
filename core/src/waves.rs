@@ -8,6 +8,7 @@ use core::ops::Index;
 use crate::enemy::{KIND_INTERCEPTOR, KIND_SCOUT, KIND_SENTINEL};
 use crate::protocol::{MAX_ENEMIES, MAX_NODES};
 use crate::rng::Rng;
+use crate::sim::MAX_SPAWNS;
 
 pub const WAVE_TOTAL: u32 = 5;
 // Ensures the largest requested plan still fits in a u32 (and a wasm32 index).
@@ -15,6 +16,8 @@ const MAX_OVERFLOW_EXTRA: u32 = u32::MAX / 2;
 
 /// Enemigos vivos a la vez en misión: mantiene la dificultad acotada (SPEC §3.3).
 const MISSION_ALIVE_CAP: usize = 12;
+/// Nadie aparece más cerca que esto del jugador (m).
+pub const SPAWN_MIN_DISTANCE: f32 = 9.0;
 /// Overflow: cada oleada extra suma un scout y, cada dos oleadas, un especialista.
 const ENDLESS_SPECIALIST_EVERY: u32 = 2;
 
@@ -171,6 +174,12 @@ impl Index<u64> for SpawnQueue {
     }
 }
 
+/// Metros entre un punto de aparición y el jugador, en el suelo.
+pub fn spawn_distance(point: (f32, f32), player_x: f32, player_z: f32) -> f32 {
+    let (dx, dz) = (point.0 - player_x, point.1 - player_z);
+    (dx * dx + dz * dz).sqrt()
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Waves {
     pub wave: u32,
@@ -187,6 +196,8 @@ pub struct Waves {
     pub spawned: u32,
     pub killed: u32,
     pub alive_cap: usize,
+    /// Punto de la última aparición, para no repetirlo.
+    pub last_spawn: Option<(f32, f32)>,
 }
 
 impl Waves {
@@ -206,6 +217,7 @@ impl Waves {
             spawned: 0,
             killed: 0,
             alive_cap: MISSION_ALIVE_CAP,
+            last_spawn: None,
         }
     }
 
@@ -266,8 +278,8 @@ impl Waves {
         self.alive_cap.min(MAX_ENEMIES)
     }
 
-    /// Picks the safest spawn point: far from the player and inside the arena.
-    /// `points` is `[x, z]` per entry.
+    /// Sortea un punto lejano. Tomar siempre el más lejano hacía entrar a todos por el mismo lugar; Quake III
+    /// sortea entre la mitad más lejana. `points` trae `[x, z]` y a lo sumo `MAX_SPAWNS`.
     pub fn pick_spawn(
         &self,
         points: &[(f32, f32)],
@@ -278,38 +290,18 @@ impl Waves {
         if points.is_empty() {
             return (0.0, 0.0);
         }
-        let mut best = points[0];
-        let mut best_score = f32::MIN;
-        for (i, p) in points.iter().enumerate() {
-            let dx = p.0 - player_x;
-            let dz = p.1 - player_z;
-            let d = (dx * dx + dz * dz).sqrt();
-            if d < 9.0 {
-                continue;
-            }
-            // Prefer far points, with a deterministic per-index nudge so waves differ.
-            let score = d + (i as f32 * 0.37 + rng.next_f32() * 0.001);
-            if score > best_score {
-                best_score = score;
-                best = *p;
-            }
+        let mut ranked = [(0.0f32, 0usize); MAX_SPAWNS];
+        for (i, (slot, &p)) in ranked.iter_mut().zip(points).enumerate() {
+            *slot = (spawn_distance(p, player_x, player_z), i);
         }
-        if best_score == f32::MIN {
-            // Every point is too close: fall back to the farthest one available.
-            let mut far = points[0];
-            let mut far_d = f32::MIN;
-            for p in points.iter() {
-                let dx = p.0 - player_x;
-                let dz = p.1 - player_z;
-                let d = dx * dx + dz * dz;
-                if d > far_d {
-                    far_d = d;
-                    far = *p;
-                }
-            }
-            return far;
-        }
-        best
+        let ranked = &mut ranked[..points.len().min(MAX_SPAWNS)];
+        // Con distancias iguales manda el orden del mapa: el resultado no puede depender del algoritmo de orden.
+        ranked.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        let far = ranked.iter().filter(|p| p.0 >= SPAWN_MIN_DISTANCE).count();
+        // Con dos candidatos se turnarían A-B-A-B: mínimo tres mientras haya.
+        let pool = far.div_ceil(2).max(far.min(3));
+        // Sin ninguno a distancia (`below(0)` es 0), el más lejano que haya.
+        points[ranked[rng.below(pool)].1]
     }
 }
 

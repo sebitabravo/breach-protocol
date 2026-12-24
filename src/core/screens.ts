@@ -2,6 +2,8 @@
  * Máquina de pantallas pura: decide transiciones sin tocar el DOM, para poder
  * testear Esc, pérdida de pointer lock y reinicio sin navegador.
  */
+import { t, type CatalogKey } from '../i18n/runtime';
+
 export type Screen =
   | 'boot'
   | 'menu'
@@ -49,16 +51,15 @@ export function pointerLockErrorAction(state: ScreenState): 'hint' | 'none' {
   return state.screen === 'playing' ? 'hint' : 'none';
 }
 
-const PAUSE_SUBTITLE: Record<Mode, string> = {
-  run: 'protocolo en curso',
-  overflow: 'ARGOS inunda el sector · sin límite de oleadas',
-  daily: 'incidente del día · reglas fijas',
-  practice: 'campo de práctica · sin límite',
+const PAUSE_SUBTITLE: Record<Mode, CatalogKey> = {
+  run: 'pause.subRunFmt',
+  overflow: 'pause.subOverflow',
+  daily: 'pause.subDaily',
+  practice: 'pause.subPractice',
 };
 
 export function pauseSubtitle(mode: Mode, mapId = 0): string {
-  if (mode === 'run') return `Sector ${String(mapId + 1).padStart(2, '0')} · ${PAUSE_SUBTITLE.run}`;
-  return PAUSE_SUBTITLE[mode];
+  return t(PAUSE_SUBTITLE[mode], { sector: String(mapId + 1).padStart(2, '0') });
 }
 
 /** Estado completo del flujo: `ScreenState` más el sector elegido. */

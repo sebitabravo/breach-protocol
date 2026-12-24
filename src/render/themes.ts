@@ -16,6 +16,9 @@ const asRgb = (hex: string): number => {
   return (r << 16) | (g << 8) | b;
 };
 
+/** Desde dónde alumbra la clave del juego. `art/blender/export-sectors.mjs` hornea con la misma. */
+export const SUN_FROM = [-7, 12, 8] as const;
+
 /** Material albedos; evaluate the rendered ladder after ACES (art-direction.md).
  * Los colores compartidos con la interfaz/canvas derivan de STATE_COLORS. */
 export const PALETTE = {

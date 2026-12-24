@@ -1,52 +1,82 @@
 /**
- * Every sound in the game is synthesised with Web Audio: no audio files, no
- * downloads, no licensing questions, and the whole SFX set fits in this file.
- * The context is only created after a user gesture, as browsers require.
+ * Mezcla y reproducción. Todo se sintetiza al desbloquear el audio (`synth.ts`): sin archivos, sin descargas
+ * y sin licencias. Cada sonido tiene variantes, los del mundo se ubican en el espacio y comparten la reverb
+ * de la sala. El contexto se crea recién con un gesto, como exigen los navegadores.
  */
-export type SoundName =
-  | 'shotSidearm'
-  | 'shotCarbine'
-  | 'shotShotgun'
-  | 'hit'
-  | 'kill'
-  | 'damage'
-  | 'enemyShot'
-  | 'windup'
-  | 'node'
-  | 'wave'
-  | 'reload'
-  | 'reloadEnd'
-  | 'step'
-  | 'empty'
-  | 'ui'
-  | 'win'
-  | 'lose';
+import type { ThemeName } from '../world/map';
+import { RECIPES, render, renderBed, roomImpulse, SOUND_NAMES, type Bed, type SoundName } from './synth';
+
+export type { SoundName } from './synth';
+
+export interface Point { x: number; y: number; z: number }
+
+export interface PlayOptions {
+  /** Dónde suena. Sin posición, va al centro: arma propia, avisos, interfaz. */
+  at?: Point;
+  gain?: number;
+  /** Segundos de espera. */
+  delay?: number;
+}
 
 /** Sonidos del canal de interfaz; el resto va al canal de efectos. */
 const UI_SOUNDS: ReadonlySet<SoundName> = new Set<SoundName>(['ui', 'step']);
+/** Sin reverb: avisos que no ocurren en la sala. */
+const DRY: ReadonlySet<SoundName> = new Set<SoundName>(
+  ['ui', 'step', 'node', 'wave', 'win', 'lose', 'hit', 'headshot', 'damage']);
+/** Lo primero que se corta si se juntan muchas voces. */
+const MINOR: ReadonlySet<SoundName> = new Set<SoundName>(
+  ['footstep', 'robotStep', 'casing', 'impact', 'ricochet', 'jump']);
+const MAX_VOICES = 30;
+const MINOR_VOICES = 18;
 
 const MIN_GAP_MS: Partial<Record<SoundName, number>> = {
-  shotSidearm: 40,
-  shotCarbine: 28,
-  shotShotgun: 60,
-  hit: 25,
-  enemyShot: 45,
-  ui: 60,
+  shotSidearm: 40, shotCarbine: 28, shotShotgun: 60, hit: 25, headshot: 40, enemyShot: 45, ui: 60, impact: 18,
+  robotStep: 30,
 };
+
+/** Cuántas versiones de cada sonido. La repetición exacta es lo que delata a un sonido sintético. */
+const VARIANTS: Partial<Record<SoundName, number>> = {
+  shotCarbine: 5, shotSidearm: 4, shotShotgun: 3, enemyShot: 3, hit: 4, headshot: 2, kill: 3, impact: 4, ricochet: 3,
+  footstep: 6, robotStep: 5, casing: 3, windup: 2, damage: 2,
+};
+
+interface Room { seconds: number; brightness: number; wet: number; bed: Bed; level: number }
+interface RoomSound { theme: ThemeName; impulse: AudioBuffer; loop: AudioBuffer }
+
+/** Tamaño y tono de cada sala: el hangar resuena, la planta de frío más, los pasillos de racks casi nada. */
+const ROOMS: Record<ThemeName, Room> = {
+  control: { seconds: 1.3, brightness: 5200, wet: 0.36, level: 0.10,
+    bed: { hum: [50, 100, 150], humGain: 0.05, air: [380, 0.5], airGain: 0.9, rumble: 1.5 } },
+  cryo: { seconds: 1.9, brightness: 6400, wet: 0.44, level: 0.13,
+    bed: { hum: [60, 120], humGain: 0.04, air: [1250, 0.45], airGain: 1.1, rumble: 2.0 } },
+  archive: { seconds: 0.75, brightness: 3600, wet: 0.26, level: 0.11,
+    bed: { hum: [118, 237, 355], humGain: 0.05, air: [880, 0.8], airGain: 1.0, rumble: 0.7 } },
+};
+const BED_SECONDS = 8;
+/** Trabajo de síntesis por turno, en milisegundos: nunca llega a trabar un cuadro. */
+const SLICE_MS = 5;
+const OPEN = 20_000;
 
 export class AudioManager {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private sfxBus: GainNode | null = null;
   private uiBus: GainNode | null = null;
-  /** Destino del sonido que se está armando: `play()` lo fija según el canal del sonido. */
-  private dest: AudioNode | null = null;
+  private muffle: BiquadFilterNode | null = null;
+  private reverb: ConvolverNode | null = null;
+  private wet: GainNode | null = null;
+  private bed: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private room: ThemeName | null = null;
+  private roomSound: RoomSound | null = null;
+  private readonly buffers = new Map<SoundName, AudioBuffer[]>();
+  private readonly turn = new Map<SoundName, number>();
+  private readonly lastPlayed = new Map<SoundName, number>();
+  private voices = 0;
   private sfxLevel = 1;
   private uiLevel = 1;
-  private noise: AudioBuffer | null = null;
-  private lastPlayed = new Map<SoundName, number>();
   private enabled = true;
   private volume = 0.7;
+  private health = 1;
 
   get ready(): boolean {
     return this.ctx !== null && this.ctx.state === 'running';
@@ -54,25 +84,23 @@ export class AudioManager {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(enabled ? this.volume : 0, this.ctx.currentTime, 0.02);
-    }
+    this.glide(this.master?.gain, enabled ? this.volume : 0);
   }
 
   setVolume(volume: number): void {
     this.volume = Math.min(1, Math.max(0, volume));
-    if (this.master && this.ctx && this.enabled) {
-      this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
-    }
+    if (this.enabled) this.glide(this.master?.gain, this.volume);
   }
 
   setChannelVolumes(sfx: number, ui: number): void {
     this.sfxLevel = Math.min(1, Math.max(0, sfx));
     this.uiLevel = Math.min(1, Math.max(0, ui));
-    if (this.ctx && this.sfxBus && this.uiBus) {
-      this.sfxBus.gain.setTargetAtTime(this.sfxLevel, this.ctx.currentTime, 0.02);
-      this.uiBus.gain.setTargetAtTime(this.uiLevel, this.ctx.currentTime, 0.02);
-    }
+    this.glide(this.sfxBus?.gain, this.sfxLevel);
+    this.glide(this.uiBus?.gain, this.uiLevel);
+  }
+
+  private glide(param: AudioParam | undefined, value: number, seconds = 0.02): void {
+    if (param && this.ctx) param.setTargetAtTime(value, this.ctx.currentTime, seconds);
   }
 
   /** Must be called from a user gesture. Safe to call repeatedly. */
@@ -85,196 +113,194 @@ export class AudioManager {
       } catch {
         return;
       }
-      this.master = this.ctx.createGain();
-      this.master.gain.value = this.enabled ? this.volume : 0;
-      this.master.connect(this.ctx.destination);
-      this.sfxBus = this.ctx.createGain();
-      this.sfxBus.gain.value = this.sfxLevel;
-      this.sfxBus.connect(this.master);
-      this.uiBus = this.ctx.createGain();
-      this.uiBus.gain.value = this.uiLevel;
-      this.uiBus.connect(this.master);
-      this.noise = this.makeNoise(this.ctx);
+      this.wire(this.ctx);
+      this.prepare();
+      if (this.room) this.enterRoom(this.room);
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  /** Efectos: directo y reverb se suman, pasan por el filtro de vida baja y un limitador. La interfaz va aparte. */
+  private wire(ctx: AudioContext): void {
+    const gain = (value: number, to: AudioNode): GainNode => {
+      const node = ctx.createGain();
+      node.gain.value = value;
+      node.connect(to);
+      return node;
+    };
+    this.master = gain(this.enabled ? this.volume : 0, ctx.destination);
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -12;
+    limiter.ratio.value = 6;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.16;
+    limiter.connect(this.master);
+    this.muffle = ctx.createBiquadFilter();
+    this.muffle.type = 'lowpass';
+    this.muffle.frequency.value = OPEN;
+    this.muffle.connect(limiter);
+    this.sfxBus = gain(this.sfxLevel, this.muffle);
+    this.uiBus = gain(this.uiLevel, this.master);
+    this.wet = gain(0, this.sfxBus);
+    this.reverb = ctx.createConvolver();
+    this.reverb.connect(this.wet);
+  }
+
+  /** Sintetiza por tandas cortas, empezando por lo que suena primero. */
+  private prepare(): void {
+    const queue = SOUND_NAMES.flatMap(
+      (name) => Array.from({ length: VARIANTS[name] ?? 1 }, (_, i) => [name, i] as const))
+      .sort((a, b) => a[1] - b[1]);
+    const work = (): void => {
+      const until = performance.now() + SLICE_MS;
+      while (queue.length && this.ctx && performance.now() < until) {
+        const [name, variant] = queue.shift()!;
+        if ((this.buffers.get(name)?.length ?? 0) <= variant) this.synthesize(name, variant);
+      }
+      if (queue.length && this.ctx) setTimeout(work, 12);
+    };
+    setTimeout(work, 0);
+  }
+
+  private synthesize(name: SoundName, variant: number): void {
+    const ctx = this.ctx!;
+    const data = render(RECIPES[name], ctx.sampleRate, SOUND_NAMES.indexOf(name) * 101 + variant * 7919 + 1);
+    const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate);
+    buffer.getChannelData(0).set(data);
+    this.buffers.set(name, [...(this.buffers.get(name) ?? []), buffer]);
+  }
+
+  /** Reverb y ambiente de la sala. Se puede llamar antes de desbloquear: se aplica al crear el contexto. */
+  enterRoom(theme: ThemeName): void {
+    this.room = theme;
+    const ctx = this.ctx;
+    if (!ctx || !this.reverb || !this.sfxBus) return;
+    this.stopBed();
+    const room = ROOMS[theme];
+    if (this.roomSound?.theme !== theme) this.roomSound = this.renderRoom(ctx, theme);
+    const { impulse, loop } = this.roomSound;
+    this.reverb.buffer = impulse;
+    this.glide(this.wet?.gain, room.wet);
+    const source = ctx.createBufferSource(), gain = ctx.createGain();
+    source.buffer = loop;
+    source.loop = true;
+    gain.gain.value = 0;
+    source.connect(gain).connect(this.sfxBus);
+    source.start();
+    this.glide(gain.gain, room.level, 0.8);
+    this.bed = { source, gain };
+  }
+
+  /** Sintetizar una sala bloquea unos 50 ms: reiniciar el mismo sector reutiliza la última. */
+  private renderRoom(ctx: AudioContext, theme: ThemeName): RoomSound {
+    const room = ROOMS[theme], rate = ctx.sampleRate;
+    const [left, right] = roomImpulse(rate, room.seconds, room.brightness, 31);
+    const impulse = ctx.createBuffer(2, left.length, rate);
+    impulse.getChannelData(0).set(left);
+    impulse.getChannelData(1).set(right);
+    const loop = ctx.createBuffer(2, Math.floor(rate * BED_SECONDS), rate);
+    for (const side of [0, 1]) loop.getChannelData(side).set(renderBed(room.bed, rate, BED_SECONDS, 11 + side));
+    return { theme, impulse, loop };
+  }
+
+  leaveRoom(): void {
+    this.room = null;
+    this.stopBed();
+    this.setHealth(1);
+  }
+
+  private stopBed(): void {
+    this.bed?.source.stop();
+    this.bed?.gain.disconnect();
+    this.bed = null;
   }
 
   suspend(): void {
-    if (this.ctx && this.ctx.state === 'running') {
-      void this.ctx.suspend();
-    }
+    if (this.ctx && this.ctx.state === 'running') void this.ctx.suspend();
   }
 
   resume(): void {
-    if (this.ctx && this.ctx.state === 'suspended' && this.enabled) {
-      void this.ctx.resume();
+    if (this.ctx && this.ctx.state === 'suspended' && this.enabled) void this.ctx.resume();
+  }
+
+  /** Oído del jugador: posición y hacia dónde mira. */
+  listen(at: Point, yaw: number, pitch: number): void {
+    const ear = this.ctx?.listener;
+    if (!ear) return;
+    const flat = Math.cos(pitch), forward = [-Math.sin(yaw) * flat, Math.sin(pitch), -Math.cos(yaw) * flat] as const;
+    if (ear.positionX) {
+      ear.positionX.value = at.x;
+      ear.positionY.value = at.y;
+      ear.positionZ.value = at.z;
+      [ear.forwardX.value, ear.forwardY.value, ear.forwardZ.value] = forward;
+    } else {
+      // Safari anterior a 14.1.
+      ear.setPosition(at.x, at.y, at.z);
+      ear.setOrientation(...forward, 0, 1, 0);
     }
   }
 
-  private makeNoise(ctx: AudioContext): AudioBuffer {
-    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.6), ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i += 1) {
-      data[i] = Math.random() * 2 - 1;
-    }
-    return buffer;
+  /** Con poca vida el mundo se oye apagado. `ratio` va de 0 a 1. */
+  setHealth(ratio: number): void {
+    const near = Math.round(Math.min(1, Math.max(0, ratio) / 0.34) * 20) / 20;
+    if (near === this.health) return;
+    this.health = near;
+    this.glide(this.muffle?.frequency, near >= 1 ? OPEN : 1100 * (OPEN / 1100) ** (near * 0.72), 0.12);
   }
 
   private throttled(name: SoundName): boolean {
     const gap = MIN_GAP_MS[name];
     if (!gap) return false;
     const now = performance.now();
-    const last = this.lastPlayed.get(name) ?? -Infinity;
-    if (now - last < gap) return true;
+    if (now - (this.lastPlayed.get(name) ?? -Infinity) < gap) return true;
     this.lastPlayed.set(name, now);
     return false;
   }
 
-  play(name: SoundName): void {
-    if (!this.enabled) return;
-    if (!this.ctx || !this.master || this.ctx.state !== 'running') return;
-    if (this.throttled(name)) return;
-    this.dest = (UI_SOUNDS.has(name) ? this.uiBus : this.sfxBus) ?? this.master;
-    switch (name) {
-      case 'shotSidearm':
-        this.noiseBurst({ duration: 0.13, type: 'bandpass', from: 1600, to: 320, gain: 0.5, q: 0.9 });
-        this.tone({ from: 160, to: 70, duration: 0.09, gain: 0.3, wave: 'square' });
-        break;
-      case 'shotCarbine':
-        this.noiseBurst({ duration: 0.08, type: 'highpass', from: 1400, to: 600, gain: 0.34, q: 0.7 });
-        this.tone({ from: 220, to: 90, duration: 0.05, gain: 0.18, wave: 'square' });
-        break;
-      case 'shotShotgun':
-        // Centered thump with slightly staggered, wide-band noise on both sides.
-        this.tone({ from: 118, to: 39, duration: 0.15, gain: 0.55, wave: 'sine' });
-        this.noiseBurst({ duration: 0.11, type: 'lowpass', from: 3800, to: 340, gain: 0.46, q: 0.6, pan: -0.72 });
-        this.noiseBurst({ duration: 0.13, type: 'lowpass', from: 2800, to: 250, gain: 0.4, q: 0.6, delay: 0.005, pan: 0.72 });
-        break;
-      case 'hit':
-        this.tone({ from: 1500, to: 900, duration: 0.05, gain: 0.16, wave: 'triangle' });
-        break;
-      case 'kill':
-        this.tone({ from: 700, to: 320, duration: 0.16, gain: 0.22, wave: 'square' });
-        this.noiseBurst({ duration: 0.14, type: 'lowpass', from: 900, to: 200, gain: 0.2, q: 0.6 });
-        break;
-      case 'damage':
-        this.noiseBurst({ duration: 0.22, type: 'lowpass', from: 520, to: 120, gain: 0.4, q: 0.5 });
-        this.tone({ from: 90, to: 55, duration: 0.24, gain: 0.28, wave: 'sine' });
-        break;
-      case 'enemyShot':
-        this.tone({ from: 760, to: 220, duration: 0.13, gain: 0.16, wave: 'sawtooth' });
-        break;
-      case 'windup':
-        this.tone({ from: 320, to: 880, duration: 0.3, gain: 0.1, wave: 'sine' });
-        break;
-      case 'node':
-        this.tone({ from: 660, to: 660, duration: 0.09, gain: 0.2, wave: 'sine' });
-        this.tone({ from: 990, to: 990, duration: 0.16, gain: 0.18, wave: 'sine', delay: 0.1 });
-        break;
-      case 'wave':
-        this.tone({ from: 330, to: 330, duration: 0.14, gain: 0.16, wave: 'square' });
-        this.tone({ from: 440, to: 440, duration: 0.14, gain: 0.16, wave: 'square', delay: 0.14 });
-        this.tone({ from: 550, to: 550, duration: 0.22, gain: 0.16, wave: 'square', delay: 0.28 });
-        break;
-      case 'reload':
-        this.noiseBurst({ duration: 0.05, type: 'highpass', from: 2200, to: 1500, gain: 0.16, q: 1 });
-        this.noiseBurst({ duration: 0.06, type: 'bandpass', from: 900, to: 700, gain: 0.16, q: 1.4, delay: 0.16 });
-        break;
-      case 'reloadEnd':
-        this.noiseBurst({ duration: 0.04, type: 'bandpass', from: 1400, to: 1000, gain: 0.18, q: 1.6 });
-        this.tone({ from: 520, to: 520, duration: 0.05, gain: 0.08, wave: 'square', delay: 0.03 });
-        break;
-      case 'step':
-        this.tone({ from: 740, to: 740, duration: 0.07, gain: 0.14, wave: 'sine' });
-        this.tone({ from: 988, to: 988, duration: 0.11, gain: 0.14, wave: 'sine', delay: 0.07 });
-        break;
-      case 'empty':
-        this.tone({ from: 240, to: 180, duration: 0.05, gain: 0.14, wave: 'square' });
-        break;
-      case 'ui':
-        this.tone({ from: 1200, to: 1200, duration: 0.03, gain: 0.08, wave: 'square' });
-        break;
-      case 'win':
-        [523, 659, 784, 1046].forEach((f, i) =>
-          this.tone({ from: f, to: f, duration: 0.26, gain: 0.14, wave: 'triangle', delay: i * 0.13 }),
-        );
-        break;
-      case 'lose':
-        [392, 311, 233].forEach((f, i) =>
-          this.tone({ from: f, to: f * 0.98, duration: 0.34, gain: 0.14, wave: 'sine', delay: i * 0.18 }),
-        );
-        break;
-      default:
-        break;
-    }
-  }
+  play(name: SoundName, { at, gain = 1, delay = 0 }: PlayOptions = {}): void {
+    const { ctx, sfxBus, uiBus } = this;
+    if (!this.enabled || !ctx || !sfxBus || !uiBus || ctx.state !== 'running') return;
+    if (this.voices >= (MINOR.has(name) ? MINOR_VOICES : MAX_VOICES) || this.throttled(name)) return;
+    if (!this.buffers.has(name)) this.synthesize(name, 0);
+    const options = this.buffers.get(name)!, turn = (this.turn.get(name) ?? -1) + 1;
+    this.turn.set(name, turn);
 
-  private tone(opts: {
-    from: number;
-    to: number;
-    duration: number;
-    gain: number;
-    wave: OscillatorType;
-    delay?: number;
-  }): void {
-    if (!this.ctx || !this.master) return;
-    const ctx = this.ctx;
-    const start = ctx.currentTime + (opts.delay ?? 0);
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = opts.wave;
-    osc.frequency.setValueAtTime(Math.max(20, opts.from), start);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.to), start + opts.duration);
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, opts.gain), start + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + opts.duration);
-    osc.connect(gain).connect(this.dest ?? this.master);
-    osc.start(start);
-    osc.stop(start + opts.duration + 0.02);
-  }
-
-  private noiseBurst(opts: {
-    duration: number;
-    type: BiquadFilterType;
-    from: number;
-    to: number;
-    gain: number;
-    q: number;
-    delay?: number;
-    pan?: number;
-  }): void {
-    if (!this.ctx || !this.master || !this.noise) return;
-    const ctx = this.ctx;
-    const start = ctx.currentTime + (opts.delay ?? 0);
-    const source = ctx.createBufferSource();
-    source.buffer = this.noise;
-    source.playbackRate.value = 1;
-    const filter = ctx.createBiquadFilter();
-    filter.type = opts.type;
-    filter.Q.value = opts.q;
-    filter.frequency.setValueAtTime(opts.from, start);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(40, opts.to), start + opts.duration);
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(Math.max(0.0002, opts.gain), start);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + opts.duration);
-    source.connect(filter).connect(gain);
-    if (opts.pan !== undefined) {
-      const panner = ctx.createStereoPanner();
-      panner.pan.value = opts.pan;
-      gain.connect(panner).connect(this.dest ?? this.master);
-    } else {
-      gain.connect(this.dest ?? this.master);
+    const source = ctx.createBufferSource(), level = ctx.createGain();
+    source.buffer = options[turn % options.length];
+    source.playbackRate.value = UI_SOUNDS.has(name) || DRY.has(name) ? 1 : 0.97 + Math.random() * 0.06;
+    level.gain.value = gain;
+    source.connect(level);
+    const nodes: AudioNode[] = [source, level];
+    let out: AudioNode = level;
+    if (at) {
+      const place = ctx.createPanner();
+      place.panningModel = 'equalpower';
+      place.distanceModel = 'inverse';
+      place.refDistance = 4;
+      place.rolloffFactor = 1.1;
+      place.maxDistance = 70;
+      if (place.positionX) {
+        place.positionX.value = at.x;
+        place.positionY.value = at.y;
+        place.positionZ.value = at.z;
+      } else place.setPosition(at.x, at.y, at.z);
+      out = level.connect(place);
+      nodes.push(place);
     }
-    source.start(start);
-    source.stop(start + opts.duration + 0.02);
+    out.connect(UI_SOUNDS.has(name) ? uiBus : sfxBus);
+    if (this.reverb?.buffer && !DRY.has(name)) out.connect(this.reverb);
+    this.voices += 1;
+    source.onended = () => {
+      this.voices -= 1;
+      for (const node of nodes) node.disconnect();
+    };
+    source.start(ctx.currentTime + delay);
   }
 
   dispose(): void {
+    this.stopBed();
     void this.ctx?.close();
-    this.ctx = null;
-    this.master = null;
-    this.noise = null;
+    this.ctx = this.master = this.sfxBus = this.uiBus = this.muffle = this.reverb = this.wet = null;
+    this.buffers.clear();
   }
 }

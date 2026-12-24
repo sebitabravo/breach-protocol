@@ -16,7 +16,9 @@ en Rust y WebAssembly avanza a **60 pasos por segundo**. La partida local funcio
 
 **Resolución** trata el juego como un puesto de control industrial, no como un simulador militar. El azul-negro del escenario deja sitio para la lectura del HUD; la menta señala acción y confirmación, no decora cada superficie. Los marcos de 1 px, las fichas de inspección en Geist Mono y los títulos en Geist Pixel comparten la misma gramática entre el menú y el registro final. Es más defendible que imitar a Call of Duty: la jerarquía responde a lo que el jugador necesita leer y a la ficción del complejo, no al parecido con otro juego. [Dirección de arte](docs/art-direction.md).
 
-La [spec de interfaz](tests/e2e/premium.spec.ts), ejecutada en Apple M3 con macOS y Chromium headless, toma muestras de píxeles para comprobar el umbral WCAG AA de **4,5:1** en las etiquetas secundarias del menú sobre la arena y sobre blanco. También comprueba el briefing sin animación antes de que cargue WebGL con movimiento reducido y mide los límites de pantallas y controles en escritorio y retrato. No es una auditoría de accesibilidad completa.
+La [spec de interfaz](tests/e2e/premium.spec.ts), ejecutada en Apple M3 con macOS y Chromium headless, toma muestras de píxeles para comprobar el umbral WCAG AA de **4,5:1** en las etiquetas secundarias del menú sobre la arena y sobre blanco. También comprueba el briefing sin animación antes de que cargue WebGL con movimiento reducido y mide los límites de pantallas y controles en escritorio y teléfono. No es una auditoría de accesibilidad completa.
+
+Los robots, las armas y los racks se modelan con [scripts de Blender](art/blender/README.md), y la luz de cada sector se hornea ahí mismo con sus rebotes. La geometría viaja dentro del JavaScript: el juego no pide modelos por red. [Por qué así](docs/adr/0006-blender-models-and-baked-light.md).
 
 ## Qué resuelve la ingeniería
 
@@ -28,8 +30,8 @@ La [spec de interfaz](tests/e2e/premium.spec.ts), ejecutada en Apple M3 con macO
 
 | Escenario | Equipo y método | Resultado documentado |
 | --- | --- | --- |
-| Escritorio, después del grade | Apple M3, macOS, Chromium con ventana, GPU del equipo (ANGLE/Metal), pantalla a 60 Hz; 1600×900 CSS, DPR 2, 20 s de práctica con semilla fija tras 3 s de calentamiento | Bajo y medio: **60,0 fps**, rAF p95 **17,7 ms**. Alto: **47,7 fps**, rAF p95 **33,8 ms**; no sostuvo los 60 fps. |
-| **Móvil emulado** con MSAA conservado, antes del grade | Apple M3, macOS, Chromium con ventana y la misma GPU del equipo; `bench:frames --mobile`, táctil, DPR 3, CPU ralentizada 4× durante los 20 s de muestra | En medio, rAF p95 **17,6 ms** tanto en vertical (390×844 CSS) como en horizontal (844×390 CSS). El experimento sin MSAA no mejoró ese percentil y se descartó. |
+| Escritorio | Apple M3, macOS, Chromium con ventana, GPU del equipo (ANGLE/Metal), pantalla a 60 Hz; 1600×900 CSS, DPR 2, 20 s de práctica con semilla fija tras 3 s de calentamiento | Bajo, medio y alto: **60 fps**, rAF p99 **18,7 ms** |
+| **Móvil emulado** | El mismo equipo y la misma GPU; `bench:frames --mobile`, táctil, 844×390 CSS, DPR 3, CPU ralentizada 4× durante los 20 s de muestra | Bajo, medio y alto: **60 fps**, rAF p99 **18,7 ms** |
 
 [Informe de performance y comandos de reproducción](docs/PERFORMANCE_REPORT.md). El intervalo de `requestAnimationFrame` no mide tiempo de GPU. El perfil móvil no mide hardware de teléfono.
 [Verificación en un teléfono físico](docs/device-verification.md).
@@ -45,7 +47,7 @@ bun run build:wasm
 bun run dev
 ```
 
-Abre la URL de Vite y elige **Jugar**, o **Cómo jugar → práctica**. En escritorio: `WASD`, ratón, clic para disparar, `E` para interactuar y `Esc` para pausar. La partida local no necesita el servicio de clasificación. Para generar `dist/`, usa `bun run build`.
+Abre la URL de Vite y elige **Jugar**, o **Cómo jugar → práctica**. En teléfono se juega en horizontal. En escritorio: `WASD`, ratón, clic para disparar, `E` para interactuar y `Esc` para pausar. La partida local no necesita el servicio de clasificación. Para generar `dist/`, usa `bun run build`.
 
 ```sh
 bunx playwright install chromium
@@ -67,9 +69,9 @@ bun run test:e2e                     # suite de navegador
 
 *Resultados: el test activa un final controlado del simulador para mostrar el registro; no es una victoria jugada ni un puntaje publicado.*
 
-![HUD en retrato con minimapa, botones táctiles y aviso para girar el teléfono](docs/captures/mobile-portrait-gameplay.webp)
+![HUD de teléfono en horizontal con minimapa, stick y botones táctiles](docs/captures/mobile-landscape-gameplay.webp)
 
-*Retrato a 390×844 en Chromium con entrada táctil emulada: muestra la distribución del HUD y el aviso de giro, no el rendimiento de un teléfono.*
+*Teléfono en horizontal a 844×390 en Chromium con entrada táctil emulada: muestra la distribución del HUD, no el rendimiento de un teléfono. De pie, la partida espera a que se gire.*
 
 Las cuatro imágenes salen de `PREM_CAPTURE=1 bunx playwright test tests/e2e/premium.spec.ts --project=chromium` sobre el build de producción; solo se redimensionaron y convirtieron a WebP.
 

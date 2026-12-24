@@ -73,13 +73,15 @@ async function frameBounds(page: Page, width: number, height: number): Promise<v
     return result;
   }, { width, height, ids: Object.values(WEAPON) });
   if (captures) console.log(`ART framing ${width}×${height}:`, JSON.stringify(frames));
-  for (const frame of frames) {
+  for (const [index, frame] of frames.entries()) {
     expect(frame.l).toBeGreaterThan(width * 0.50);
     expect(frame.t).toBeGreaterThan(height * 0.50);
     expect(frame.r).toBeLessThan(width * 0.95);
     expect(frame.b).toBeLessThan(height * 0.95);
-    // Apaisado: arma grande como en la maqueta (~26 % del ancho); vertical: 22 %.
-    const [minSpan, maxSpan] = width >= height ? [0.20, 0.28] : [0.20, 0.25];
+    // Apaisado: las armas largas ocupan un tercio del ancho, a la escala del género; la pistola, corta y
+    // alta, un cuarto. Vertical: 22 %.
+    const long = Object.values(WEAPON)[index] !== WEAPON.sidearm;
+    const [minSpan, maxSpan] = width < height ? [0.20, 0.25] : long ? [0.28, 0.40] : [0.20, 0.28];
     expect(frame.span).toBeGreaterThanOrEqual(minSpan);
     expect(frame.span).toBeLessThanOrEqual(maxSpan);
     expect(frame.boreInward).toBe(true);
@@ -364,9 +366,11 @@ test.describe('streamed arena art on desktop', () => {
         expect(missing, `${quality} pixels occluded by the wall`).toBe(0);
         if (quality === 'low') expect(withoutDepthClear, 'negative control').toBeGreaterThan(silhouette * 0.9);
       }
-      expect(probe.nearest).toBeGreaterThan(probe.near + 0.05);
-      expect(probe.largestNdc).toBeLessThan(1);
     }
+    // Apuntando, la mira queda a unos 30 cm del ojo y la culata sale del cuadro: solo la cadera exige el arma entera.
+    // Que ese corte no se vea lo cubre tests/unit/viewmodel-near-plane.test.ts.
+    expect(hipProbe.nearest).toBeGreaterThan(hipProbe.near + 0.05);
+    expect(hipProbe.largestNdc).toBeLessThan(1);
     expect(errors).toEqual([]);
   });
 
@@ -378,13 +382,15 @@ test.describe('streamed arena art on desktop', () => {
   });
 });
 
-test.describe('streamed arena art on mobile', () => {
-  test.use({ isMobile: true, viewport: { width: 390, height: 844 } });
-  test('keeps the weapon and HUD on the portrait viewport', async ({ page }) => {
+test.describe('streamed arena art on a tablet and a phone', () => {
+  test.use({ isMobile: true, viewport: { width: 768, height: 1024 } });
+  test('keeps the weapon and HUD on an upright tablet and on a phone held sideways', async ({ page }) => {
     const errors = await setup(page, 'medium');
     await practice(page);
     await expect(page.locator('#hud')).toBeVisible();
-    await frameBounds(page, 390, 844);
+    await frameBounds(page, 768, 1024);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await frameBounds(page, 844, 390);
     if (captures) {
       await page.screenshot({ path: '/tmp/hero-mobile.png' });
       await page.screenshot({ path: '/tmp/vm-mobile.png' });

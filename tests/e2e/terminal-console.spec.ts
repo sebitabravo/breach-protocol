@@ -147,8 +147,8 @@ test.describe('network console on touch Chromium', () => {
   });
 });
 
-test.describe('network console portrait', () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+test.describe('network console on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
   test('renders the idle console beside live touch controls', async ({ page }) => {
     const errors = await setup(page);
     const idle = await frame(page, 'mobile');

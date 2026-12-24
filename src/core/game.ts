@@ -17,6 +17,8 @@ import { renderResult } from '../ui/results';
 import { SettingsForm, type SettingsView } from '../ui/settings-form';
 import { byId } from '../ui/dom';
 import { trapModalTab } from '../ui/focus-trap';
+import { LandscapeGate } from '../ui/landscape-gate';
+import { Foley } from '../audio/foley';
 import { recommendedSector, renderBriefing, renderMenu, renderSectorCards } from '../ui/campaign-view';
 import { renderBoardLoading, renderBoardPanel, renderBoardRows, boardLabel, type BoardPanel } from '../ui/board-view';
 import { renderTutorial, renderTutorialHandoff } from '../ui/tutorial-view';
@@ -35,7 +37,11 @@ import {
   type BootCapability,
   type BootProbes,
 } from './boot';
+import { PLAYER } from './constants';
 import { FIXED_DT, FixedStepLoop, FramePacer } from './loop';
+import { zoomLookScale } from './optics';
+import { enterLandscape, leaveLandscape } from './landscape';
+import { ScreenWake } from './wake-lock';
 import { loadSettings, resetSettings, saveSettings, type Settings } from './settings';
 import { bestScore, saveScore, type RunResult } from './scores';
 import { buildRunResult, buildStartOptions } from './match';
@@ -148,6 +154,9 @@ export class GameApp {
   private readonly channelRing = new ChannelRing(byId('crosshair'));
   /** Un solo controlador: `dispose()` corta todos los listeners del shell de una vez. */
   private readonly abort = new AbortController();
+  private readonly gate = new LandscapeGate(() => this.onPostureChange(), this.abort.signal);
+  private readonly wake = new ScreenWake(this.abort.signal);
+  private readonly foley = new Foley((name, options) => this.audio.play(name, options));
   private readonly settingsForm = new SettingsForm(this.app, {
     onPatch: (patch) => this.updateSettings(patch),
     onTelemetry: (visible) => {
@@ -172,6 +181,7 @@ export class GameApp {
   private loop = new FixedStepLoop();
   private hooks = {
     reducedMotion: false,
+    reduceFlashes: false,
     onContextLost: (): void => this.handleContextLost(),
     onContextRestored: (): void => this.handleContextRestored(),
   };
@@ -399,10 +409,12 @@ export class GameApp {
     const screen = flow.screen;
     if (screen === 'tutorial-handoff') renderTutorialHandoff(flow.outcome, flow.elapsedSeconds);
     this.app.dataset.screen = screen;
+    if (screen === 'playing') this.wake.hold();
+    else this.wake.release();
     this.objectiveMarker?.invalidate();
     if (screen === 'playing') {
       this.input?.reset();
-      this.canvas.focus({ preventScroll: true });
+      if (!this.gate.sync(true)) this.canvas.focus({ preventScroll: true });
       return;
     }
     this.objectiveMarker?.hide();
@@ -416,6 +428,37 @@ export class GameApp {
         target?.focus({ preventScroll: true });
       }
     }
+    this.gate.sync(this.inMatch);
+  }
+
+  /** Partida viva: jugando, en su pausa o cargando la arena. */
+  private get inMatch(): boolean {
+    const { screen, pauseOrigin } = this.flow;
+    return screen === 'playing' || (screen === 'pause' && pauseOrigin === 'game') || this.preparingMatch;
+  }
+
+  /**
+   * Girar a vertical en plena partida la pausa. Si todavía no corrió ningún tick, la simulación espera
+   * detrás del aviso y arranca sola al girar: no hay nada que reanudar.
+   */
+  private onPostureChange(): void {
+    if (this.flow.screen === 'playing') {
+      if (!this.gate.blocked) this.restartClock();
+      else if ((this.engine?.state.tick ?? 0) > 0) this.pause('game');
+    }
+    const visible = this.gate.sync(this.inMatch);
+    if (visible) return;
+    if (this.flow.screen === 'playing') this.canvas.focus({ preventScroll: true });
+    else if (this.flow.screen === 'pause') {
+      this.app.querySelector<HTMLElement>('#screen-pause [data-autofocus]')?.focus({ preventScroll: true });
+    }
+  }
+
+  /** El tiempo que pasó con la partida detenida no se simula. */
+  private restartClock(): void {
+    this.input?.reset();
+    this.loop.reset();
+    this.lastNow = performance.now();
   }
 
   /** Aplica un evento del flujo; devuelve falso si la transición no está permitida. */
@@ -452,6 +495,7 @@ export class GameApp {
 
     this.audio.unlock();
     this.audio.resume();
+    if (this.input.usingTouch && this.gate.phone) void enterLandscape(this.app);
     this.matchDate = utcDateKey(new Date());
     const seed = mode === 'daily' ? dailySeed(new Date()) : (Math.random() * 0xffffffff) >>> 0;
     const shotgunEnabled = isShotgunUnlocked(this.progress.state);
@@ -479,6 +523,7 @@ export class GameApp {
       view.setProgress(92);
       view.setMeta(t('boot.metaInit'));
       this.app.dataset.loading = 'match';
+      this.gate.sync(this.inMatch);
       let warmed = false;
       try {
         // Give the cover a paint before starting a potentially synchronous GL batch.
@@ -510,6 +555,8 @@ export class GameApp {
     this.renderTutorialNow();
 
     this.dispatch({ type: 'start', mode, mapId });
+    this.foley.reset();
+    if (this.map) this.audio.enterRoom(this.map.theme);
     this.audio.play('wave');
     void this.input.requestPointerLock();
   }
@@ -568,7 +615,8 @@ export class GameApp {
   }
 
   private resume(): void {
-    if (!this.engine || this.renderer?.isContextLost) return;
+    if (!this.engine || this.renderer?.isContextLost || (this.gate.blocked && this.inMatch)) return;
+    if (this.input?.usingTouch && this.gate.phone) void enterLandscape(this.app);
     if (!this.dispatch({ type: 'resume' })) return;
     this.loop.reset();
     this.lastNow = performance.now();
@@ -593,6 +641,8 @@ export class GameApp {
       return;
     }
     if (!this.dispatch({ type: 'open', screen: 'menu' })) return;
+    if (this.input?.usingTouch) leaveLandscape();
+    this.audio.leaveRoom();
     this.audio.suspend();
     this.refreshMenu();
     this.quality = new QualityController(this.settings.quality);
@@ -839,6 +889,7 @@ export class GameApp {
 
     if (!this.renderer) return;
 
+    if (this.flow.screen === 'playing' && this.gate.blocked) return;
     if (this.flow.screen === 'playing' && this.renderer.isContextLost) {
       this.pause('game');
     } else if (this.flow.screen === 'playing' && this.engine && this.input) {
@@ -870,6 +921,7 @@ export class GameApp {
       this.renderer.renderGame(state, step.alpha, rawDt, this.events, tracked);
       const renderCpuMs = performance.now() - renderStart;
       this.consumeEvents(this.events, state.tick);
+      this.hearWorld(state);
       this.hud?.update(state, this.input.usingTouch);
       this.channelRing.update(state);
       const node = this.map?.nodes[tracked];
@@ -898,6 +950,12 @@ export class GameApp {
       this.renderer.setQuality(change.preset, this.dprCap());
       this.renderer.resize();
     }
+  }
+
+  private hearWorld(state: Snapshot): void {
+    this.audio.listen({ x: state.px, y: state.py + PLAYER.eyeHeight, z: state.pz }, state.yaw, state.pitch);
+    this.audio.setHealth(state.hp / Math.max(1, state.hpMax));
+    this.foley.update(state, this.renderer?.stride ?? 0);
   }
 
   private consumeEvents(events: readonly WorldEvent[], tick: number): void {
@@ -950,6 +1008,8 @@ export class GameApp {
         this.renderTutorialNow();
       },
       getWeapon: () => this.engine?.state.weapon ?? WEAPON.sidearm,
+      canFire: () => !this.engine || (this.engine.state.at(H.fireCooldown) <= 0 && !this.engine.state.reloading),
+      lookScale: () => (this.engine ? zoomLookScale(this.engine.state.ads) : 1),
       unlockedWeapons: () => this.unlockedWeapons(),
     };
   }
@@ -1129,6 +1189,11 @@ export class GameApp {
         break;
       case 'menu':
         if (!this.confirmInPause(action, element, t('pause.quit'))) break;
+        this.goToMenu();
+        break;
+      case 'gate-menu':
+        if (this.flow.screen === 'playing') this.pause('game');
+        else if (!this.confirmInPause(action, element, t('gate.menu'))) break;
         this.goToMenu();
         break;
       case 'engineering':

@@ -9,11 +9,13 @@
 import { I, INPUT_LEN } from '../wasm/protocol';
 import type { Settings } from '../core/settings';
 import { bindHeld } from './bindings';
+import { FireBuffer } from './fire-buffer';
 import { KeyboardState, shouldPreventDefault } from './keyboard';
+import { lockPointer } from './pointer-lock';
+import { LookDrag, STICK_RADIUS, stickVector } from './touch-feel';
 
 const MOUSE_RAD_PER_PX = 0.0021;
 const TOUCH_RAD_PER_PX = 0.0034;
-const STICK_RADIUS = 52;
 
 /** Mantener sigue al dedo. Alternar invierte al pulsar y no suelta al levantar. */
 export function nextAdsHeld(held: boolean, toggle: boolean, down: boolean): boolean {
@@ -32,6 +34,10 @@ export interface InputHooks {
   onMouseDetected(): void;
   getWeapon(): number;
   unlockedWeapons(): readonly number[];
+  /** Si el arma puede disparar en el próximo tick; sin él, el clic se entrega de inmediato. */
+  canFire?(): boolean;
+  /** Cuánto achicar la mirada por el zoom al apuntar, para que el giro en pantalla sea el mismo. */
+  lookScale?(): number;
 }
 
 /** Deflexión del stick (0..1) a partir de la cual se corre: no depende de la simulación, solo se registra en el input. */
@@ -56,8 +62,8 @@ interface TrackedPointer {
   kind: PointerKind;
   startX: number;
   startY: number;
-  lastX: number;
-  lastY: number;
+  /** Solo en los punteros que miran. */
+  drag?: LookDrag;
 }
 
 export class InputManager {
@@ -67,7 +73,7 @@ export class InputManager {
   private lookX = 0;
   private lookY = 0;
   private fireHeld = false;
-  private firePressed = false;
+  private readonly fireBuffer = new FireBuffer();
   private jumpPressed = false;
   private reloadPressed = false;
   private switchTo = 0;
@@ -80,12 +86,15 @@ export class InputManager {
   private runWasDown = false;
   private stickX = 0;
   private stickY = 0;
+  /** Centro del aro en reposo, en píxeles de pantalla. */
+  private stickRest: { x: number; y: number } | null = null;
   private pointers = new Map<number, TrackedPointer>();
   private tapPointers = new Map<number, HTMLButtonElement>();
+  /** Dedos sobre disparar o apuntar: además de mantener el botón, arrastran la mira. */
+  private readonly holdDrags = new Map<number, LookDrag>();
 
   private frameLookX = 0;
   private frameLookY = 0;
-  private frameFirePressed = false;
   private frameJumpPressed = false;
   private frameReloadPressed = false;
   private frameSwitch = 0;
@@ -94,6 +103,8 @@ export class InputManager {
 
   usingTouch = false;
   pointerLocked = false;
+  /** Mientras se prueba el movimiento crudo, su rechazo también emite `pointerlockerror`: no es un fallo todavía. */
+  private lockPending = false;
 
   private settings: Settings;
   private attached = false;
@@ -171,7 +182,6 @@ export class InputManager {
   beginFrame(): void {
     this.frameLookX = this.lookX;
     this.frameLookY = this.lookY;
-    this.frameFirePressed = this.firePressed;
     this.frameJumpPressed = this.jumpPressed || this.kb.consumeJump();
     this.frameReloadPressed = this.reloadPressed || this.kb.consumeReload();
     const keyboardSwitch = this.kb.consumeSwitch();
@@ -179,7 +189,6 @@ export class InputManager {
     this.frameSwitch = this.hooks.unlockedWeapons().includes(requested) ? requested : 0;
     this.lookX = 0;
     this.lookY = 0;
-    this.firePressed = false;
     this.jumpPressed = false;
     this.reloadPressed = false;
     this.switchTo = 0;
@@ -203,7 +212,7 @@ export class InputManager {
   writeTo(target: Float32Array, first: boolean): void {
     const touchScale = TOUCH_RAD_PER_PX * this.settings.sensitivityTouch;
     const mouseScale = MOUSE_RAD_PER_PX * this.settings.sensitivityMouse;
-    const scale = this.usingTouch ? touchScale : mouseScale;
+    const scale = (this.usingTouch ? touchScale : mouseScale) * (this.hooks.lookScale?.() ?? 1);
     const invert = this.settings.invertY ? -1 : 1;
 
     target[I.moveX] = clamp(this.frameMoveX, -1, 1);
@@ -211,7 +220,7 @@ export class InputManager {
     target[I.lookDx] = first ? this.frameLookX * scale : 0;
     target[I.lookDy] = first ? this.frameLookY * scale * invert : 0;
     target[I.fireHeld] = this.fireHeld || this.touchFire ? 1 : 0;
-    target[I.firePressed] = first && this.frameFirePressed ? 1 : 0;
+    target[I.firePressed] = this.fireBuffer.take(this.hooks.canFire?.() ?? true) ? 1 : 0;
     target[I.jump] = first && this.frameJumpPressed ? 1 : 0;
     const interactDown = bindHeld((code) => this.kb.has(code), this.settings.binds.interact) || this.touchInteract;
     target[I.interact] = this.heldAction('interact', interactDown) ? 1 : 0;
@@ -245,10 +254,11 @@ export class InputManager {
     this.kb.clear();
     this.pointers.clear();
     this.tapPointers.clear();
+    this.holdDrags.clear();
     this.lookX = 0;
     this.lookY = 0;
     this.fireHeld = false;
-    this.firePressed = false;
+    this.fireBuffer.clear();
     this.jumpPressed = false;
     this.reloadPressed = false;
     this.switchTo = 0;
@@ -259,9 +269,7 @@ export class InputManager {
     this.runLatched = false;
     this.interactWasDown = false;
     this.runWasDown = false;
-    this.stickX = 0;
-    this.stickY = 0;
-    if (this.knob) this.knob.style.transform = 'translate(0px, 0px)';
+    this.centerStick();
     this.buffer.fill(0);
   }
 
@@ -269,12 +277,17 @@ export class InputManager {
 
   async requestPointerLock(): Promise<boolean> {
     if (this.usingTouch) return false;
-    if (document.pointerLockElement === this.canvas) return true;
+    if (document.pointerLockElement === this.canvas || this.lockPending) return true;
+    this.lockPending = true;
     try {
-      await this.canvas.requestPointerLock();
+      await lockPointer(this.canvas);
       return true;
     } catch {
+      this.lockPending = false;
+      this.onPointerLockError();
       return false;
+    } finally {
+      this.lockPending = false;
     }
   }
 
@@ -345,6 +358,7 @@ export class InputManager {
   };
 
   private onPointerLockError = (): void => {
+    if (this.lockPending) return;
     this.pointerLocked = document.pointerLockElement === this.canvas;
     if (this.hooks.isPlaying()) this.canvas.focus({ preventScroll: true });
     this.hooks.onPointerLockError();
@@ -366,7 +380,7 @@ export class InputManager {
     if (event.pointerType === 'mouse') {
       if (event.button === 0) {
         this.fireHeld = true;
-        this.firePressed = true;
+        this.fireBuffer.press();
       } else if (event.button === 2) {
         this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, true);
       }
@@ -377,47 +391,69 @@ export class InputManager {
     }
     // Touch look: a free finger on the game surface drags the camera.
     this.canvas.setPointerCapture(event.pointerId);
-    this.pointers.set(event.pointerId, {
-      kind: 'look',
-      startX: event.clientX,
-      startY: event.clientY,
-      lastX: event.clientX,
-      lastY: event.clientY,
-    });
+    this.trackLook(event);
   };
+
+  private trackLook(event: PointerEvent): void {
+    this.pointers.set(event.pointerId, {
+      kind: 'look', startX: event.clientX, startY: event.clientY,
+      drag: new LookDrag(event.clientX, event.clientY, event.timeStamp),
+    });
+  }
 
   private onStickDown = (event: PointerEvent): void => {
     event.preventDefault();
     event.stopPropagation();
     this.markTouch(event);
     this.stick?.setPointerCapture(event.pointerId);
-    this.pointers.set(event.pointerId, {
-      kind: 'stick',
-      startX: event.clientX,
-      startY: event.clientY,
-      lastX: event.clientX,
-      lastY: event.clientY,
-    });
+    this.pointers.set(event.pointerId, { kind: 'stick', startX: event.clientX, startY: event.clientY });
+    this.stick?.classList.add('is-held');
+    // En reposo, sin mover: medirlo en cada arrastre obligaría a recalcular el layout.
+    if (this.stick) this.stick.style.transform = '';
+    const rest = this.stick?.getBoundingClientRect?.();
+    this.stickRest = rest ? { x: rest.left + rest.width / 2, y: rest.top + rest.height / 2 } : null;
+    this.moveRing(event.clientX, event.clientY);
   };
 
   private onStickMove = (event: PointerEvent): void => {
     const tracked = this.pointers.get(event.pointerId);
     if (!tracked || tracked.kind !== 'stick') return;
     event.preventDefault();
-    const dx = clamp(event.clientX - tracked.startX, -STICK_RADIUS, STICK_RADIUS);
-    const dy = clamp(event.clientY - tracked.startY, -STICK_RADIUS, STICK_RADIUS);
-    this.stickX = dx / STICK_RADIUS;
-    this.stickY = -dy / STICK_RADIUS;
-    if (this.knob) this.knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    let dx = event.clientX - tracked.startX, dy = event.clientY - tracked.startY;
+    const length = Math.hypot(dx, dy);
+    if (length > STICK_RADIUS) {
+      // El centro sigue al pulgar: cambiar de dirección responde al instante aunque se haya ido lejos.
+      dx *= STICK_RADIUS / length;
+      dy *= STICK_RADIUS / length;
+      tracked.startX = event.clientX - dx;
+      tracked.startY = event.clientY - dy;
+      this.moveRing(tracked.startX, tracked.startY);
+    }
+    const { x, y, knobX, knobY } = stickVector(dx, dy);
+    this.stickX = x;
+    this.stickY = y;
+    if (this.knob) this.knob.style.transform = `translate(${knobX}px, ${knobY}px)`;
   };
+
+  /** Lleva el aro bajo el pulgar. Su lugar de reposo es el que dice la hoja de estilos. */
+  private moveRing(x: number, y: number): void {
+    if (!this.stick || !this.stickRest) return;
+    this.stick.style.transform = `translate(${x - this.stickRest.x}px, ${y - this.stickRest.y}px)`;
+  }
+
+  private centerStick(): void {
+    this.stickX = 0;
+    this.stickY = 0;
+    this.stick?.classList.remove('is-held');
+    if (this.stick) this.stick.style.transform = '';
+    if (this.knob) this.knob.style.transform = 'translate(0px, 0px)';
+  }
 
   private onStickUp = (event: PointerEvent): void => {
     const tracked = this.pointers.get(event.pointerId);
     if (!tracked || tracked.kind !== 'stick') return;
     this.pointers.delete(event.pointerId);
-    this.stickX = 0;
-    this.stickY = 0;
-    if (this.knob) this.knob.style.transform = 'translate(0px, 0px)';
+    this.centerStick();
   };
 
   private onWindowPointerUp = (event: PointerEvent): void => {
@@ -455,13 +491,7 @@ export class InputManager {
     if (!control) {
       this.markTouch(event);
       this.canvas.setPointerCapture?.(event.pointerId);
-      this.pointers.set(event.pointerId, {
-        kind: 'look',
-        startX: event.clientX,
-        startY: event.clientY,
-        lastX: event.clientX,
-        lastY: event.clientY,
-      });
+      this.trackLook(event);
       return;
     }
 
@@ -484,7 +514,10 @@ export class InputManager {
       if (kind === 'fire') this.touchFire = false;
       if (kind === 'interact') this.touchInteract = false;
       if (kind === 'ads') this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, false);
+      this.holdDrags.delete(event.pointerId);
     };
+    if (kind !== 'interact') this.holdDrags.set(
+      event.pointerId, new LookDrag(event.clientX, event.clientY, event.timeStamp));
     control.classList.add('is-down');
     control.setPointerCapture(event.pointerId);
     control.addEventListener('pointerup', release);
@@ -493,7 +526,7 @@ export class InputManager {
 
     if (kind === 'fire') {
       this.touchFire = true;
-      this.firePressed = true;
+      this.fireBuffer.press();
     } else if (kind === 'interact') {
       if (this.settings.interactToggle) {
         this.interactLatched = !this.interactLatched;
@@ -534,12 +567,11 @@ export class InputManager {
 
   /** Called on every window pointermove while a look pointer is active. */
   private onWindowPointerMove = (event: PointerEvent): void => {
-    const tracked = this.pointers.get(event.pointerId);
-    if (!tracked || tracked.kind !== 'look') return;
-    this.lookX += event.clientX - tracked.lastX;
-    this.lookY += event.clientY - tracked.lastY;
-    tracked.lastX = event.clientX;
-    tracked.lastY = event.clientY;
+    const drag = this.pointers.get(event.pointerId)?.drag ?? this.holdDrags.get(event.pointerId);
+    if (!drag) return;
+    const { dx, dy } = drag.move(event.clientX, event.clientY, event.timeStamp);
+    this.lookX += dx;
+    this.lookY += dy;
   };
 }
 

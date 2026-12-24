@@ -22,6 +22,16 @@ Control, Criopreservación y Archivo tienen briefing y debrief propios. El regis
 
 ARM: el piso usa solo la oclusión de R; las paredes y el metal usan G para rugosidad y B para metalicidad. Los materiales se comparten entre sectores. El mapa Industrial Pipe & Valve 02 se carga después del arranque visual y se convierte con PMREM: ilumina, pero nunca se muestra como fondo. El piso usa rugosidad 0,86 e IBL 0,24. Las luminarias conservan sus reflejos aproximados en bandas estrechas; no es un espejo de la geometría.
 
+## Luz horneada
+
+La luz que no se mueve se calcula en Blender y se guarda en una grilla de sondas por sector: qué llega de las luminarias, qué rebota en el piso y las paredes, y qué queda en penumbra detrás de un mueble. Es lo que separa un rack con su costado en sombra de una caja pintada. En vivo quedan el sol con sus sombras, las bombillas de Control, el fogonazo y la activación de un terminal. Decisión y alternativas en el [ADR 0006](adr/0006-blender-models-and-baked-light.md); cómo rehornear, en [`art/blender`](../art/blender/README.md).
+
+Los tres sectores conservan su clima: Control es cian con ámbar de servicio, Criopreservación es azul frío y Archivo es cálido y bajo. Archivo se hornea con más exposición que los otros dos porque sus lámparas son la mitad de grandes; sin eso, los robots se perdían contra los racks.
+
+## Pintura gastada
+
+Franjas, flechas y letras toman su forma de un atlas, pero el desgaste lo hace el material con ruido en coordenadas del mundo: picaduras de uno a ocho centímetros, bordes irregulares y manchas anchas donde más se pisa. El atlas anterior borraba rectángulos de la imagen y al acercarse se veían como píxeles. Las piezas metálicas estampadas (rejillas, drenajes, anclajes) no se pican. Los rótulos usan Geist Mono, la misma del HUD.
+
 ## Pase premium — esclusa de servicio 07
 
 En SECTOR_01, la esclusa sellada del muro norte se ve a la derecha del núcleo desde el punto de aparición. La secuencia de lectura va de caja y bolardos a ocho hojas de puerta escalonadas, dos cilindros hidráulicos y el pórtico alto; al fondo, el haz de cables, revestimiento y ménsulas conectan el conjunto con el resto de la pared. La pasarela lleva barandas, escalera, piso nervado y desgaste de contacto. Tres manómetros, dos balizas ámbar, un rótulo `07 // PRESSURE LOCK` y franjas en el umbral marcan la función. La escalera y la esclusa son solo escenografía, no rutas jugables. Cadena suspendida al oeste, drenaje en el carril de salida y cajas de empalme alejadas repiten el vocabulario. La geometría entra en los lotes estáticos y proyecta sombras en medio/alto; bajo conserva las manchas de contacto.
@@ -39,15 +49,15 @@ Los acabados del mundo se eligen por cara en el mismo lote metálico, no por mat
 
 | Evento de snapshot | Lectura visual | Tope |
 |---|---|---:|
-| `wallHit` + `shot` | Picadura orientada a la cara de la colisión, con separación y sesgo de profundidad; se omiten bordes dudosos | 40, FIFO por sobrescritura |
-| `shot` | Casquillo desde el puerto, con giro y un rebote visual; humo y ondulación alfa solo con calor acumulado | 16 casquillos / 4 puffs |
+| `wallHit` + `shot` | Picadura orientada a la cara de la colisión, con separación y sesgo de profundidad; se omiten bordes dudosos. Chispas en trazos que siguen su velocidad | 40, FIFO por sobrescritura |
+| `shot` | Casquillo de 5 cm desde el puerto, con giro y un rebote visual; humo y ondulación alfa solo con calor acumulado; luz sobre la sala y el arma, sostenida en ráfaga para no destellar | 16 casquillos / 4 puffs / 1 luz |
+| `shot` sin impacto | La trazadora sale igual hacia donde apunta la mira: el techo no es sólido para el núcleo | 1 por disparo |
 | `enemyDied` | Chispas cálidas breves encima de las capas de muerte existentes | 10 por baja, dentro del lote compartido de 128/512/1024 partículas |
 | `nodeActivated` | Anillo de piso menta y pico de luz breve sin sombras; sin estos movimientos con `reduceMotion` | 3 anillos / 1 luz |
 
 Los efectos del mundo comparten una malla instanciada de tarjetas y una de casquillos. Bajo/medio comparten además el destello enemigo y 1 trazadora en ese lote; alto conserva el destello enemigo y 64 trazadoras. El destello del jugador viaja con el arma en su propio pase. Medio usa un nivel de bloom y alto tres. No se agregan estados de simulación; se usa el orden real del ABI (`wallHit`/`enemyHit` antes de `shot`). Las tarjetas visuales no tienen su propia colisión ni emiten eventos.
 
-El humo ondula sin refracción de pantalla; los casquillos no chocan con cada elemento de escenografía. Desde el punto de aparición en retrato, la esclusa queda mayormente fuera del campo frontal.
-
+El humo ondula sin refracción de pantalla; los casquillos no chocan con cada elemento de escenografía.
 ## Contacto con el suelo y escenografía industrial
 
 Las tarjetas de sombra de contacto atenúan el borde de apoyo de cajas, pilares, carga y elementos de servicio. Siguen disponibles en bajo y con la niebla decorativa desactivada. Las huellas de los robots se actualizan con su posición y se desvanecen al caer. Tanto las tarjetas fijas como las móviles comparten el lote de atmósfera: no hay una llamada de dibujo por objeto ni oclusión ambiental en espacio de pantalla.
@@ -88,17 +98,17 @@ Con movimiento reducido no hay giro, pulso, destello ni desplazamiento del regis
 
 | Arma | Silueta y detalles | Triángulos / draws activos (bajo, medio y alto) |
 |---|---|---:|
-| PB-01 | Corredera facetada con estrías, cañón expuesto, punto de mira y alza abierta, base de cargador saliente y una tira de estado. | 1.232 / 6 |
-| AR-04 | Riel mecanizado, guardamanos calado, cargador inclinado con orificios, culata abierta en corredera, empuñadura independiente, puerto de expulsión con manija, freno de boca, miras abatibles, visor con lente y punto menta, anilla y dos cables con anclajes. | 3.922 / 8 |
-| SG-08 | Cuerpo corto y ancho, guardamanos de bombeo estriado, cañón y tubo en paralelo, choque escalonado, culata maciza y marcas ámbar de servicio. | 1.894 / 6 |
+| PB-01 | Corredera facetada con estrías, cañón expuesto, punto de mira y alza abierta, base de cargador saliente y una tira de estado. | 924 / 6 |
+| AR-04 | Riel mecanizado, guardamanos calado, cargador inclinado con orificios, culata abierta en corredera, empuñadura independiente, puerto de expulsión con manija, freno de boca, miras abatibles, visor con lente y punto menta, anilla y dos cables con anclajes. | 3.386 / 8 |
+| SG-08 | Cuerpo corto y ancho, guardamanos de bombeo estriado, cañón y tubo en paralelo, choque escalonado, culata maciza y marcas ámbar de servicio. | 1.872 / 6 |
 
-Los biseles captan el borde de luz; el polímero mate `#222932`, el caucho y el metal fresado son lotes distintos. Se reutilizan los mapas `metal_*` de la arena con el relieve y el patrón de placa atenuados. Los códigos, números de serie y triángulos son estarcidos geométricos. El punto del AR-04 se intensifica en ADS. Los eventos `shot` mueven la corredera/cerrojo y calientan brevemente la boca; ni esa animación ni las envolventes locales de contacto de empuñadura/guardamanos cambian la colisión simulada. El destello y la trazadora parten del ánima abierta. El encuadre de cadera se verificó en 1280×720, 1280×590 y 390×844. Los guantes se descartaron: los dedos parecían piezas sueltas y no justificaban tapar la silueta.
+Las armas se modelan en Blender y llevan un atlas propio con tornillería, juntas, desgaste en los cantos, códigos y números de serie; la geometría guarda la silueta y el atlas, el detalle. Las sostienen dos manos enguantadas de unos 2.270 triángulos cada una, no contadas en la tabla. El punto del AR-04 se intensifica en ADS. Los eventos `shot` mueven la corredera/cerrojo y calientan brevemente la boca; ni esa animación ni las envolventes locales de contacto de empuñadura/guardamanos cambian la colisión simulada. El destello y la trazadora parten del ánima abierta. El encuadre de cadera se verifica en `assets-review.spec.ts`: la pistola ocupa entre 20 y 28 % del ancho y las armas largas entre 28 y 40 %, como en los juegos del género. Un pase anterior había descartado los guantes porque sus dedos eran piezas sueltas; modelados como un solo volumen dan la escala que le faltaba al arma.
 
 El juego no solicita GLB por defecto. Para comparar con Kenney, abrir `/?viewmodel=kenney` (`Renderer.Hooks.authoredViewmodel: false` para un consumidor del renderizador). Si falla la carga, queda el modelo procedural. La procedencia de los GLB, los atlas y sus licencias está en [los créditos](../THIRD_PARTY_NOTICES.md#assets-del-juego).
 
-La cámara de arena usa 75° verticales. Después se limpia solo profundidad y se dibuja el arma a 70°, con plano cercano a 0,025 m: la lente más estrecha conserva las proporciones del primer plano. El arma tiene luces propias de hemisferio, clave, relleno y cámara, y usa el mismo PMREM. Su pase directo mantiene ACES pero no recibe bloom, grade ni MSAA del compositor; el destello lleva un halo suave en su propia textura. Trazadoras, humo, picaduras, chispas y casquillos siguen usando profundidad de la arena.
+La cámara de arena usa 75° verticales. Después se limpia solo profundidad y se dibuja el arma a 70°, con plano cercano a 0,025 m: la lente más estrecha conserva las proporciones del primer plano. El arma tiene luces propias de hemisferio, clave, relleno y cámara, y usa el mismo PMREM. Su pase directo mantiene ACES pero no recibe bloom, grade ni MSAA del compositor (lo suaviza el antialias del canvas); el destello lleva un halo suave en su propia textura. Trazadoras, humo, picaduras, chispas y casquillos siguen usando profundidad de la arena.
 
-Una consulta visual del rayo de mira contra los AABB del sector empieza a recoger el arma a 1,35 m y llega al máximo a 0,42 m. Acorta el alcance visual hasta un 24 %, baja el anclaje 6 cm e inclina el cañón unos 6°; vuelve a su posición algo más despacio que al recogerse. No cambia la mira, la colisión ni el disparo simulado. Es un rayo central, no un volumen del arma: las aristas laterales no activan por sí solas el gesto.
+Una consulta visual del rayo de mira contra los AABB del sector empieza a recoger el arma a 1,35 m y llega al máximo a 0,42 m. Acerca el arma hasta 12 cm, baja el anclaje 5 cm e inclina el cañón unos 6°; vuelve a su posición algo más despacio que al recogerse. No cambia la mira, la colisión ni el disparo simulado. Es un rayo central, no un volumen del arma: las aristas laterales no activan por sí solas el gesto.
 
 `ART_CAPTURE=1 bunx playwright test tests/e2e/assets-review.spec.ts` sirve `dist/` y captura Chromium táctil en `/tmp/vm-{wall,ads-wall,play,mobile}.png`, además de las fichas `/tmp/hero-{sidearm,rifle,scatter,play,ads,mobile}.png` y sus primeros planos en gris. La prueba empuja al jugador contra el pilar del sector y compara la máscara del arma del cuadro real con la del arma aislada; sin limpiar profundidad, la silueta desaparece en bajo. El presupuesto anterior mide el modelo sin destello. La revisión de armas, anterior al pase de contacto y grade, registró estos contadores para un disparo con el AR-04 a 1280×720 sin reconstrucción de sombras:
 

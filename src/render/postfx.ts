@@ -19,7 +19,7 @@ import type { GfxOverride } from '../core/settings';
 export interface PostPlan {
   /** Pase de bloom; en low, false también implica render directo al canvas. */
   bloom: boolean;
-  /** MSAA del target del composer (el canvas nunca tiene antialiasing). Del preset: los overrides no lo tocan. */
+  /** MSAA del target del composer; el del canvas es aparte. Del preset: los overrides no lo tocan. */
   msaaSamples: number;
 }
 

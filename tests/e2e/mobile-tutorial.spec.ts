@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openHowToPlay, screenIs, seedStorage } from './support';
+import { openHowToPlay, screenIs, seedStorage, turnSideways } from './support';
 
 test('the touch tutorial speaks touch, can be continued and skipped without a keyboard', async ({ page }) => {
   await seedStorage(page, { tutorialSeen: false });
@@ -7,6 +7,7 @@ test('the touch tutorial speaks touch, can be continued and skipped without a ke
   await openHowToPlay(page);
   await page.locator('#screen-about [data-action="tutorial-replay"]').tap();
   await screenIs(page, 'playing');
+  await turnSideways(page);
 
   const tutorial = page.locator('#tutorial');
   await expect(tutorial).toBeVisible();

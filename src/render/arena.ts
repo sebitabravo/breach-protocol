@@ -3,14 +3,19 @@ import { wallHeight, type ArenaBox, type Material } from '../world/layout';
 import { SOLID_KIND, type MapData } from '../world/map';
 import { E, ENEMY_BASE, ENEMY_KIND, ENEMY_STATE, ENEMY_STRIDE, MAX_ENEMIES } from '../wasm/protocol';
 import { cargo, controlCore, controlFloor, fixture, floorPaint, services, STENCIL_UV, tint, wallDecal, type Tint } from './architecture';
+import { addModules, rackModules, TOWER_HEIGHT, TOWER_ROWS, towerModules } from './cladding';
 import { catwalkRail, industrialStaging, serverPanels, towerRings, type DressBox } from './dressing';
 import { CONTACT_FALLOFF, CONTACT_MODE, CONTACT_UV, contactShadow } from './feedback-fx';
 import { FACE, floorCardCorners, MeshBuilder } from './geometry';
+import { INK_ORDER, inkMaterial } from './ink';
+import { wantsCompactAtlas } from './models/model-material';
 import type { QualityName } from './presets';
 import { mulberry32 } from './random';
 import { BAY_X, serviceBay, serviceNotes } from './service-bay';
 import { ArenaSurfaces, groupSurfaces, interiorDepth, SURFACE, TILE } from './surfaces';
-import { CONTROL_DECAL_SCALE, domCanvas, paintDecalAtlas, toCanvasTexture, type SurfaceFactory } from './textures';
+import {
+  CONTROL_DECAL_SCALE, domCanvas, lettersPending, paintDecalAtlas, toCanvasTexture, type SurfaceFactory,
+} from './textures';
 import { TerminalConsoles } from './terminals';
 import { MATERIAL_COLORS, type ThemeLook } from './themes';
 import { perimeterFaces } from './walls';
@@ -36,12 +41,14 @@ export class ArenaBuild {
     const h = wallHeight(map);
     const rng = mulberry32(0x5eed11);
     let lampIndex = 0, crateIndex = 0;
+    const clad = (material: Material): boolean => (map.theme === 'archive' && material === 'rack') || (
+      map.theme === 'cryo' && material === 'pillar');
     for (const b of boxes) {
       if (b.solid && b.material !== 'floor' && b.material !== 'deck' && (b.material !== 'wall' || b.sy < h - 0.01)) {
         // The collision shell stays fixed; shadow also covers its floor-facing bevel.
         contactShadow(mist, b.x, b.y - b.sy / 2, b.z, b.sx, b.sz);
       }
-      if (b.terminal) continue;
+      if (b.terminal || (b.solid && b.material === 'rack' && clad('rack'))) continue;
       const { x, y, z, sx, sy, sz, material } = b;
       if (material === 'glow') {
         const lamp = y > 5 && y < h;
@@ -63,10 +70,14 @@ export class ArenaBuild {
         : material === 'wall' || material === 'pillar' || material === 'ceiling' ? SURFACE.concrete : SURFACE.metal;
       const enclosure = material === 'floor' || material === 'beam' || material === 'ceiling'
         || (material === 'wall' && sy >= h - 0.01);
-      lit.addBox(x, y, z, sx, sy, sz, {
+      const finish = {
         rgb, uvTile: surface === SURFACE.floor ? TILE.floor : surface === SURFACE.concrete ? TILE.wall : TILE.metal,
         surface: surface + (enclosure ? SURFACE.enclosure : 0), faces: material === 'ceiling' ? FACE.negY : material === 'floor' ? FACE.posY : undefined,
-      });
+      };
+      if (!clad(material)) lit.addBox(x, y, z, sx, sy, sz, finish);
+      else for (
+        const [from, to] of bareSpans(
+          y - sy / 2, y + sy / 2)) lit.addBox(x, (from + to) / 2, z, sx, to - from, sz, finish);
     }
 
     for (const s of map.solids) {
@@ -78,9 +89,15 @@ export class ArenaBuild {
         onX ? cz : cz - Math.sign(cz) * (dz + 0.3), onX ? 0.18 : 0.7, onX ? 0.7 : 0.18,
         0.015, [1, 1, 1], [0.008, 0.015, 0.992, 0.485]);
     }
-    if (map.theme === 'cryo') for (const d of towerRings(map, look)) route(d, lit, emit);
+    if (map.theme === 'cryo') {
+      for (const d of towerRings(map, look)) route(d, lit, emit);
+      map.solids.forEach((s, i) => { if (s.kind === SOLID_KIND.pillar) addModules(lit, towerModules(s, i + 1)); });
+    }
     if (map.theme === 'archive') map.solids.forEach((s, i) => {
-      if (s.kind === SOLID_KIND.rack) for (const d of serverPanels(s, look, i + 1)) route(d, lit, emit);
+      if (s.kind === SOLID_KIND.rack) {
+        addModules(lit, rackModules(s, i + 1));
+        for (const d of serverPanels(s, look, i + 1)) route(d, lit, emit);
+      }
       if (s.kind === SOLID_KIND.deck) for (const d of catwalkRail(s, look)) {
         route(d, lit, emit);
         const base = d.y - d.sy / 2;
@@ -131,16 +148,19 @@ export class ArenaBuild {
     this.cards.geometry.setDrawRange(0, this.staticCardVertices / 4 * 6);
     this.cards.frustumCulled = false;
     const control = map.id === 0;
-    const decalCanvas = paintDecalAtlas(factory, `SECTOR 0${map.id + 1}`, control);
+    const paint = () => paintDecalAtlas(factory, `SECTOR 0${map.id + 1}`, control, wantsCompactAtlas() ? 1 : 2);
+    const decalCanvas = paint();
     const decalMap = decalCanvas ? toCanvasTexture(decalCanvas, { wrap: false }) : null;
     if (decalMap) {
+      void lettersPending()?.then(() => {
+        decalMap.image = paint() ?? decalMap.image;
+        decalMap.needsUpdate = true;
+      });
       if (control) decalMap.repeat.x = CONTROL_DECAL_SCALE;
       this.disposables.push(decalMap);
     }
-    const ink = new THREE.MeshStandardMaterial({
-      vertexColors: true, map: decalMap, roughness: 0.94, alphaTest: 0.45, envMapIntensity: 0.49,
-    });
-    const printed = this.add(decals, ink);
+    const printed = this.add(decals, inkMaterial(decalMap));
+    printed.renderOrder = INK_ORDER;
     printed.visible = decalMap !== null;
     printed.receiveShadow = true;
     if (this.terminals) this.group.add(this.terminals.batch);
@@ -274,6 +294,12 @@ export class ArenaBuild {
         }`,
     });
   }
+}
+
+/** Tramos de una torre que no cubre ningún módulo: ahí se sigue viendo la caja. */
+function bareSpans(bottom: number, top: number): [number, number][] {
+  const cuts = [bottom, ...TOWER_ROWS.flatMap((y) => [y, y + TOWER_HEIGHT]), top];
+  return [0, 2, 4].map((i): [number, number] => [cuts[i], cuts[i + 1]]).filter(([from, to]) => to > from);
 }
 
 function route(d: DressBox, lit: MeshBuilder, emit: MeshBuilder): void {

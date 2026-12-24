@@ -49,6 +49,7 @@ export default defineConfig({
       name: 'mobile-portrait',
       testMatch: /mobile-.*\.spec\.ts/,
       use: {
+        // Abre de pie, como llega la mayoría; los specs giran la pantalla antes de jugar (turnSideways).
         // WebKit del runner (webkit-2215) no está instalado en este equipo: se emula el iPhone 13
         // sobre Chromium. Safari real queda como pendiente humano (ver docs/QA_TEST_PLAN.md).
         ...devices['iPhone 13'],

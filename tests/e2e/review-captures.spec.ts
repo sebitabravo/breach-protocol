@@ -3,8 +3,8 @@ import type { Engine } from '../../src/wasm/bridge';
 import { I, INPUT_LEN } from '../../src/wasm/protocol';
 import { screenIs, seedStorage, SHOT_DIR } from './support';
 
-test.describe('390×844 progression and objective', () => {
-  test.use({ isMobile: true, viewport: { width: 390, height: 844 } });
+test.describe('844×390 progression and objective', () => {
+  test.use({ isMobile: true, viewport: { width: 844, height: 390 } });
 
   test('sector icons, live objective distance and earned reward render on mobile', async ({ page }) => {
     await seedStorage(page, { tutorialSeen: true });
@@ -15,7 +15,7 @@ test.describe('390×844 progression and objective', () => {
     await screenIs(page, 'playing');
     const distance = page.locator('#hud-objective-distance');
     await expect(distance).toHaveText('18 m');
-    await page.screenshot({ path: `${SHOT_DIR}/review-390x844-objective.png` });
+    await page.screenshot({ path: `${SHOT_DIR}/review-844x390-objective.png` });
     // A velocidad real el rótulo pasa por cada metro en ~200 ms: se registran todos en vez de sondear uno.
     await distance.evaluate((node) => {
       const seen: string[] = [];
@@ -40,7 +40,7 @@ test.describe('390×844 progression and objective', () => {
     const reward = page.locator('#result-unlock');
     await expect(reward).toHaveText('Recompensa: SECTOR_02 desbloqueado');
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('bp.progress.v1')!).sectors[0].wins)).toBe(1);
-    await page.screenshot({ path: `${SHOT_DIR}/review-390x844-reward.png` });
+    await page.screenshot({ path: `${SHOT_DIR}/review-844x390-reward.png` });
     await page.locator('#screen-result [data-action="restart"]').tap();
     await screenIs(page, 'playing');
     await finishWithWin();

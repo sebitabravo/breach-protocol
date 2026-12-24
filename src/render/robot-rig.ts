@@ -1,15 +1,19 @@
 /**
  * Robots humanoides articulados con "skinning" rígido: cada vértice pertenece a una pieza (`aPart`) y cada
- * pieza tiene una matriz por instancia. Las piezas son cajas en el espacio local de su articulación, así que
- * una pose es solo una rotación por articulación. Sin huesos ni SkinnedMesh: un draw por tipo de robot.
+ * pieza tiene una matriz por instancia. Las mallas se modelan en Blender (`art/blender/robots.py`) en el
+ * espacio local de su articulación, así que una pose es solo una rotación por articulación. Sin huesos ni
+ * SkinnedMesh: un draw por tipo de robot.
  *
  * Convenciones: el robot mira a +Z, Y arriba, origen en los pies. Rotar una pierna con X negativo la lleva
  * hacia delante; inclinar el torso con X positivo lo lleva hacia delante.
  */
 import * as THREE from 'three';
+import { ROBOT_STRIDE } from '../core/gait';
 import { ENEMY_KIND, ENEMY_STATE } from '../wasm/protocol';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { MeshBuilder } from './geometry';
+import { ModelPack } from './models/model-pack';
+import robotsUrl from './models/robots.bin?url&inline';
+import robotsIndex from './models/robots.json';
+import pieces from './models/robots.pieces.json';
 
 export const PART = {
   pelvis: 0,
@@ -25,6 +29,8 @@ export const PART = {
   shinR: 10,
 } as const;
 export const PART_COUNT = 11;
+/** Brazo, antebrazo y lado (-1 izquierda). */
+const ARMS = [[PART.upperArmL, PART.foreArmL, -1], [PART.upperArmR, PART.foreArmR, 1]] as const;
 
 /** Proporciones de un tipo. Las alturas coinciden con `core/src/enemy.rs` (scout 1.7, sentinel 1.95, interceptor 1.75). */
 export interface RigSpec {
@@ -46,15 +52,17 @@ export interface RigSpec {
 export const RIGS: Record<number, RigSpec> = {
   [ENEMY_KIND.scout]: {
     height: 1.7, hipY: 0.88, hipX: 0.11, thighLen: 0.42, shinLen: 0.42, torsoLen: 0.46,
-    shoulderX: 0.25, upperArmLen: 0.3, foreArmLen: 0.3, fullStride: 3.5, strideLength: 1.5,
+    shoulderX: 0.25, upperArmLen: 0.3, foreArmLen: 0.3, fullStride: 3.5, strideLength: ROBOT_STRIDE[ENEMY_KIND.scout],
   },
   [ENEMY_KIND.sentinel]: {
     height: 1.95, hipY: 0.96, hipX: 0.15, thighLen: 0.46, shinLen: 0.46, torsoLen: 0.56,
-    shoulderX: 0.36, upperArmLen: 0.34, foreArmLen: 0.32, fullStride: 2.0, strideLength: 1.3,
+    shoulderX: 0.36, upperArmLen: 0.34, foreArmLen: 0.32, fullStride: 2.0,
+    strideLength: ROBOT_STRIDE[ENEMY_KIND.sentinel],
   },
   [ENEMY_KIND.interceptor]: {
     height: 1.75, hipY: 0.92, hipX: 0.11, thighLen: 0.45, shinLen: 0.45, torsoLen: 0.5,
-    shoulderX: 0.24, upperArmLen: 0.34, foreArmLen: 0.36, fullStride: 5.5, strideLength: 1.9,
+    shoulderX: 0.24, upperArmLen: 0.34, foreArmLen: 0.36, fullStride: 5.5,
+    strideLength: ROBOT_STRIDE[ENEMY_KIND.interceptor],
   },
 };
 
@@ -88,17 +96,18 @@ export function pivotsFor(rig: RigSpec, out = new Float32Array(PART_COUNT * 3)):
 
 // ------------------------------------------------------------------ geometry
 
-/** Paleta: acero pavonado oscuro con placas algo más claras, juntas casi negras y ojos rojos emisivos. */
-export const ROBOT_COLORS = {
-  armor: 0x34444f,
-  plate: 0x52677a,
-  joint: 0x141b22,
-  steel: 0x8597a3,
-  dark: 0x0d1217,
-  eye: 0xff3b4a,
-} as const;
+/** Rojo hostil de visor y núcleos. Un test lo compara con las piezas horneadas. */
+export const ROBOT_COLORS = { eye: 0xff3b4a } as const;
 
-interface Box {
+const MODEL_NAME: Record<number, keyof typeof pieces.pieces> = {
+  [ENEMY_KIND.scout]: 'scout',
+  [ENEMY_KIND.sentinel]: 'sentinel',
+  [ENEMY_KIND.interceptor]: 'interceptor',
+};
+const MODELS = new ModelPack(robotsUrl, robotsIndex);
+
+/** Caja envolvente de una pieza modelada, en el espacio de su articulación. */
+export interface RobotBox {
   part: number;
   x: number;
   y: number;
@@ -107,262 +116,31 @@ interface Box {
   sy: number;
   sz: number;
   color: number;
-  /** Emisivo (ojos, núcleo): lo consume el material con el atributo `aBlink`. */
-  glow?: boolean;
-  /** Radio de chaflán (m). Solo en las placas grandes: coste 108 tris, un box plano 12. */
-  round?: number;
-  /** Segmentos del chaflán (2 sólo si la placa es protagonista). */
-  roundSeg?: number;
+  /** Emisivo (visor, núcleo): lo consume el material con el atributo `aBlink`. */
+  glow: boolean;
 }
 
-/** Caja del rig visible para tests (`robot-silhouette.test.ts`) y depuración. */
-export type RobotBox = Box;
-
-/** Cilindro concreto (articulación expuesta) alineado con un eje: 24 tris a 6 segmentos. */
-interface Cylinder {
-  part: number;
-  x: number;
-  y: number;
-  z: number;
-  /** Radio. */
-  r: number;
-  /** Longitud del eje. */
-  len: number;
-  /** Eje del cilindro en el espacio de la pieza. */
-  axis: 'x' | 'y' | 'z';
-  color: number;
-  segments?: number;
-}
-
-interface RigParts {
-  boxes: Box[];
-  cylinders: Cylinder[];
-}
-
-// ------------------------------------------------------------------ limbs
-
-/**
- * Piernas y brazos de máquina, comunes a los tres tipos.
- * - rodilla y tobillo como cilindros expuestos (lectura articulada, no muñeca de goma),
- * - pala frontal en muslo y caña con corte visible entre placas,
- * - pie ancho con puntera hacia adelante (pisada pesada, no zapatilla humana),
- * - hombro y codo como cilindros expuestos bajo la hombrera.
- */
-function limbs(rig: RigSpec, heavy: number): RigParts {
-  const boxes: Box[] = [];
-  const cylinders: Cylinder[] = [];
-  const t = rig.thighLen;
-  const s = rig.shinLen;
-  const legW = 0.13 + 0.06 * heavy;
-  const axleR = 0.042 + 0.012 * heavy;
-  for (const [thigh, shin] of [[PART.thighL, PART.shinL], [PART.thighR, PART.shinR]] as const) {
-    // Muslo: bloque blindado con pala frontal y actuador trasero (corte visible).
-    boxes.push(
-      { part: thigh, x: 0, y: -t * 0.52, z: 0, sx: legW + 0.02, sy: t * 0.88, sz: legW + 0.02, color: ROBOT_COLORS.armor, round: 0.02 },
-      { part: thigh, x: 0, y: -t * 0.48, z: legW * 0.5 + 0.01, sx: legW * 0.55, sy: t * 0.52, sz: 0.04, color: ROBOT_COLORS.plate },
-      { part: thigh, x: 0, y: -t * 0.55, z: -(legW * 0.5 + 0.02), sx: legW * 0.6, sy: t * 0.4, sz: 0.06, color: ROBOT_COLORS.joint },
-    );
-    // Eje de cadera expuesto sobre el muslo.
-    cylinders.push({ part: thigh, x: 0, y: -0.01, z: 0, r: axleR, len: legW + 0.04, axis: 'x', color: ROBOT_COLORS.steel });
-    // Rodilla: bloque + eje expuesto; caña con pala propia (corte entre rodilla y muslo).
-    boxes.push(
-      { part: shin, x: 0, y: -0.01, z: 0, sx: legW * 1.05, sy: 0.11, sz: legW * 0.95, color: ROBOT_COLORS.joint },
-      { part: shin, x: 0, y: -s * 0.48, z: 0, sx: legW * 0.85, sy: s * 0.8, sz: legW, color: ROBOT_COLORS.armor, round: 0.02 },
-      { part: shin, x: 0, y: -s * 0.42, z: legW * 0.5 + 0.01, sx: legW * 0.55, sy: s * 0.55, sz: 0.04, color: ROBOT_COLORS.plate },
-    );
-    cylinders.push({ part: shin, x: 0, y: -0.01, z: 0, r: axleR, len: legW * 1.3, axis: 'x', color: ROBOT_COLORS.steel });
-    // Tobillo + pie ancho con puntera hacia adelante.
-    cylinders.push({ part: shin, x: 0, y: -s + 0.07, z: 0, r: 0.028 + 0.008 * heavy, len: legW * 0.85, axis: 'x', color: ROBOT_COLORS.joint });
-    boxes.push(
-      { part: shin, x: 0, y: -s + 0.03, z: legW * 0.4, sx: legW + 0.04, sy: 0.075, sz: legW + 0.16, color: ROBOT_COLORS.joint },
-      { part: shin, x: 0, y: -s + 0.04, z: legW * 0.4 + (legW + 0.16) * 0.5 + 0.02, sx: legW * 0.7, sy: 0.05, sz: 0.06, color: ROBOT_COLORS.steel },
-    );
-  }
-  // Brazos: hombro y codo como ejes expuestos; el morro del hombro lo pone cada clase.
-  const u = rig.upperArmLen;
-  const f = rig.foreArmLen;
-  const armW = 0.09 + 0.045 * heavy;
-  for (const [upper, fore] of [[PART.upperArmL, PART.foreArmL], [PART.upperArmR, PART.foreArmR]] as const) {
-    boxes.push(
-      { part: upper, x: 0, y: -u * 0.55, z: 0, sx: armW, sy: u * 0.85, sz: armW, color: ROBOT_COLORS.armor, round: 0.018 },
-      { part: fore, x: 0, y: -f * 0.55, z: 0, sx: armW * 0.95, sy: f * 0.85, sz: armW * 1.05, color: ROBOT_COLORS.armor, round: 0.018 },
-      { part: fore, x: 0, y: -f * 0.55, z: armW * 0.55, sx: armW * 0.5, sy: f * 0.6, sz: 0.035, color: ROBOT_COLORS.plate },
-      { part: fore, x: 0, y: -f + 0.02, z: 0.01, sx: armW * 1.1, sy: 0.09, sz: armW * 1.2, color: ROBOT_COLORS.joint }, // muñeca/soporte
-    );
-    cylinders.push(
-      { part: upper, x: 0, y: -0.03, z: 0, r: 0.05 + 0.018 * heavy, len: armW + 0.05, axis: 'x', color: ROBOT_COLORS.steel },
-      { part: fore, x: 0, y: -0.02, z: 0, r: 0.038 + 0.012 * heavy, len: armW * 1.1, axis: 'x', color: ROBOT_COLORS.steel },
-    );
-  }
-  return { boxes, cylinders };
-}
-
-/**
- * Cabeza de sensor: casco ciego con visor angular de franja emisiva a todo lo ancho.
- * Sin boca, sin dos ojos separados: nada que se lea como cara humana.
- */
-function sensorHead(rig: RigParts, opts: { w: number; h: number; d: number; visorW?: number; y?: number }): void {
-  const w = opts.w;
-  const h = opts.h;
-  const d = opts.d;
-  const y = opts.y ?? 0.14;
-  const vw = opts.visorW ?? w * 0.78;
-  rig.boxes.push(
-    { part: PART.head, x: 0, y: y - h * 0.55, z: 0, sx: w * 0.82, sy: h * 0.42, sz: d * 0.86, color: ROBOT_COLORS.joint }, // cuello/mecánica
-    { part: PART.head, x: 0, y, z: 0, sx: w, sy: h, sz: d, color: ROBOT_COLORS.armor, round: 0.018 }, // casco
-    { part: PART.head, x: 0, y, z: d * 0.5 + 0.008, sx: vw, sy: h * 0.42, sz: 0.02, color: ROBOT_COLORS.dark }, // zócalo del visor
-    { part: PART.head, x: 0, y, z: d * 0.5 + 0.02, sx: vw * 0.82, sy: h * 0.2, sz: 0.012, color: ROBOT_COLORS.eye, glow: true }, // franja de ojo
-    { part: PART.head, x: 0, y: y - h * 0.52, z: d * 0.5 + 0.006, sx: w * 0.62, sy: h * 0.16, sz: 0.03, color: ROBOT_COLORS.plate }, // mandíbula/sensor ventral
-  );
-}
-
-function scoutRig(rig: RigSpec): RigParts {
-  const T = rig.torsoLen;
-  const parts = limbs(rig, 0);
-  parts.boxes.push(
-    { part: PART.pelvis, x: 0, y: 0, z: 0, sx: 0.24, sy: 0.13, sz: 0.18, color: ROBOT_COLORS.joint },
-    { part: PART.pelvis, x: 0, y: -0.02, z: 0.11, sx: 0.16, sy: 0.12, sz: 0.05, color: ROBOT_COLORS.plate },
-    { part: PART.torso, x: 0, y: 0.1, z: 0, sx: 0.14, sy: 0.16, sz: 0.12, color: ROBOT_COLORS.joint }, // columna
-    { part: PART.torso, x: 0, y: T * 0.48, z: 0, sx: 0.2, sy: T * 0.22, sz: 0.2, color: ROBOT_COLORS.joint }, // cintura articulada (corte)
-    // Pecho: casco grande + placa frontal separada (lectura de planchas distintas).
-    { part: PART.torso, x: 0, y: T * 0.68, z: 0, sx: 0.34, sy: T * 0.5, sz: 0.24, color: ROBOT_COLORS.armor, round: 0.02 },
-    { part: PART.torso, x: 0, y: T * 0.72, z: 0.14, sx: 0.26, sy: T * 0.34, sz: 0.035, color: ROBOT_COLORS.plate },
-    { part: PART.torso, x: 0, y: T * 0.66, z: 0.165, sx: 0.075, sy: 0.06, sz: 0.02, color: ROBOT_COLORS.eye, glow: true }, // núcleo
-    // Mochila angular + núcleo dorsal.
-    { part: PART.torso, x: 0, y: T * 0.6, z: -0.16, sx: 0.24, sy: T * 0.4, sz: 0.09, color: ROBOT_COLORS.joint },
-    { part: PART.torso, x: 0, y: T * 0.6, z: -0.215, sx: 0.08, sy: 0.05, sz: 0.015, color: ROBOT_COLORS.eye, glow: true },
-    // Silueta dominante: hombrera izquierda masiva, derecha mínima (asimetría) + antena.
-    { part: PART.torso, x: -0.28, y: T - 0.02, z: 0, sx: 0.2, sy: 0.12, sz: 0.24, color: ROBOT_COLORS.plate, round: 0.02 },
-    { part: PART.torso, x: 0.26, y: T - 0.02, z: 0, sx: 0.08, sy: 0.08, sz: 0.1, color: ROBOT_COLORS.joint },
-    { part: PART.head, x: 0.075, y: 0.29, z: -0.02, sx: 0.014, sy: 0.14, sz: 0.014, color: ROBOT_COLORS.steel }, // antena
-    { part: PART.head, x: 0.075, y: 0.37, z: -0.02, sx: 0.04, sy: 0.02, sz: 0.04, color: ROBOT_COLORS.steel }, // tope de antena
-  );
-  sensorHead(parts, { w: 0.2, h: 0.16, d: 0.24, y: 0.16 });
-  return parts;
-}
-
-function sentinelRig(rig: RigSpec): RigParts {
-  const T = rig.torsoLen;
-  const f = rig.foreArmLen;
-  const parts = limbs(rig, 1);
-  parts.boxes.push(
-    { part: PART.pelvis, x: 0, y: 0, z: 0, sx: 0.36, sy: 0.18, sz: 0.26, color: ROBOT_COLORS.joint },
-    { part: PART.pelvis, x: -0.14, y: -0.03, z: 0, sx: 0.1, sy: 0.16, sz: 0.2, color: ROBOT_COLORS.plate }, // faldones
-    { part: PART.pelvis, x: 0.14, y: -0.03, z: 0, sx: 0.1, sy: 0.16, sz: 0.2, color: ROBOT_COLORS.plate },
-    { part: PART.torso, x: 0, y: 0.12, z: 0, sx: 0.24, sy: 0.2, sz: 0.2, color: ROBOT_COLORS.joint },
-    // Torso masivo en dos planchas con corte de cintura.
-    { part: PART.torso, x: 0, y: T * 0.66, z: 0, sx: 0.5, sy: T * 0.62, sz: 0.34, color: ROBOT_COLORS.armor, round: 0.025 },
-    { part: PART.torso, x: 0, y: T * 0.7, z: 0.19, sx: 0.36, sy: T * 0.4, sz: 0.035, color: ROBOT_COLORS.plate },
-    { part: PART.torso, x: 0, y: T * 0.4, z: 0.1, sx: 0.28, sy: T * 0.2, sz: 0.16, color: ROBOT_COLORS.plate }, // faja ventral
-    { part: PART.torso, x: 0, y: T * 0.68, z: 0.215, sx: 0.11, sy: 0.09, sz: 0.02, color: ROBOT_COLORS.eye, glow: true }, // núcleo
-    // Hombreras anchas: la masa dominante de la clase.
-    { part: PART.torso, x: -0.38, y: T - 0.04, z: 0, sx: 0.22, sy: 0.16, sz: 0.34, color: ROBOT_COLORS.plate, round: 0.025 },
-    { part: PART.torso, x: 0.38, y: T - 0.04, z: 0, sx: 0.22, sy: 0.16, sz: 0.34, color: ROBOT_COLORS.plate, round: 0.025 },
-    { part: PART.torso, x: -0.38, y: T - 0.13, z: 0.05, sx: 0.14, sy: 0.05, sz: 0.24, color: ROBOT_COLORS.joint }, // corte inferior
-    { part: PART.torso, x: 0.38, y: T - 0.13, z: 0.05, sx: 0.14, sy: 0.05, sz: 0.24, color: ROBOT_COLORS.joint },
-    // Reactor dorsal a la vista entre los hombros.
-    { part: PART.torso, x: 0, y: T * 0.55, z: -0.22, sx: 0.34, sy: T * 0.5, sz: 0.12, color: ROBOT_COLORS.joint },
-    { part: PART.torso, x: 0, y: T * 0.55, z: -0.29, sx: 0.13, sy: T * 0.28, sz: 0.015, color: ROBOT_COLORS.eye, glow: true },
-    // Culata y miras del rifle (el cañón queda igual para SENTINEL_MUZZLE).
-    { part: PART.foreArmR, x: 0, y: -f * 0.55, z: 0.1, sx: 0.12, sy: f * 0.9, sz: 0.1, color: ROBOT_COLORS.joint },
-    { part: PART.foreArmR, x: 0, y: -f - 0.18, z: 0.1, sx: 0.05, sy: 0.36, sz: 0.05, color: ROBOT_COLORS.steel },
-    { part: PART.foreArmR, x: 0, y: -f * 0.4, z: 0.16, sx: 0.04, sy: 0.12, sz: 0.02, color: ROBOT_COLORS.eye, glow: true },
-  );
-  sensorHead(parts, { w: 0.24, h: 0.18, d: 0.26, visorW: 0.2, y: 0.15 });
-  // Cresta dorsal de la cabeza (lectura ancha y pesada).
-  parts.boxes.push(
-    { part: PART.head, x: 0, y: 0.245, z: -0.02, sx: 0.05, sy: 0.09, sz: 0.24, color: ROBOT_COLORS.plate },
-  );
-  return parts;
-}
-
-function interceptorRig(rig: RigSpec): RigParts {
-  const T = rig.torsoLen;
-  const f = rig.foreArmLen;
-  const parts = limbs(rig, 0);
-  parts.boxes.push(
-    { part: PART.pelvis, x: 0, y: 0, z: 0, sx: 0.22, sy: 0.12, sz: 0.2, color: ROBOT_COLORS.joint },
-    { part: PART.torso, x: 0, y: 0.1, z: 0, sx: 0.12, sy: 0.18, sz: 0.12, color: ROBOT_COLORS.joint },
-    // Torso estrecho y profundo (cuna): lectura alta y filosa.
-    { part: PART.torso, x: 0, y: T * 0.62, z: 0.02, sx: 0.3, sy: T * 0.52, sz: 0.28, color: ROBOT_COLORS.armor, round: 0.02 },
-    { part: PART.torso, x: 0, y: T * 0.68, z: 0.17, sx: 0.2, sy: T * 0.3, sz: 0.04, color: ROBOT_COLORS.plate },
-    { part: PART.torso, x: 0, y: T * 0.6, z: 0.195, sx: 0.09, sy: 0.045, sz: 0.02, color: ROBOT_COLORS.eye, glow: true }, // núcleo
-    { part: PART.torso, x: -0.19, y: T - 0.0, z: 0.02, sx: 0.1, sy: 0.09, sz: 0.2, color: ROBOT_COLORS.plate }, // hombreras mínimas
-    { part: PART.torso, x: 0.19, y: T - 0.0, z: 0.02, sx: 0.1, sy: 0.09, sz: 0.2, color: ROBOT_COLORS.plate },
-    // Aletas dorsales gemelas: el rasgo reconocible a cualquier distancia.
-    { part: PART.torso, x: -0.08, y: T * 0.72, z: -0.13, sx: 0.03, sy: T * 0.66, sz: 0.14, color: ROBOT_COLORS.plate },
-    { part: PART.torso, x: 0.08, y: T * 0.72, z: -0.13, sx: 0.03, sy: T * 0.66, sz: 0.14, color: ROBOT_COLORS.plate },
-    { part: PART.torso, x: 0, y: T * 0.62, z: -0.11, sx: 0.14, sy: 0.05, sz: 0.02, color: ROBOT_COLORS.eye, glow: true }, // núcleo dorsal
-    // Cuchillas largas desde la muñeca.
-    { part: PART.foreArmL, x: 0, y: -f - 0.3, z: 0.03, sx: 0.025, sy: 0.6, sz: 0.07, color: ROBOT_COLORS.steel },
-    { part: PART.foreArmR, x: 0, y: -f - 0.3, z: 0.03, sx: 0.025, sy: 0.6, sz: 0.07, color: ROBOT_COLORS.steel },
-  );
-  sensorHead(parts, { w: 0.17, h: 0.14, d: 0.3, visorW: 0.15, y: 0.14 });
-  return parts;
-}
-
-const RIG_CACHE: Record<number, RigParts> = {};
-
-function rigPartsFor(kind: number): RigParts {
-  const rig = rigFor(kind);
-  if (!RIG_CACHE[kind]) {
-    if (kind === ENEMY_KIND.sentinel) RIG_CACHE[kind] = sentinelRig(rig);
-    else if (kind === ENEMY_KIND.interceptor) RIG_CACHE[kind] = interceptorRig(rig);
-    else RIG_CACHE[kind] = scoutRig(rig);
-  }
-  return RIG_CACHE[kind];
-}
-
-/** Cajas del rig visibles para tests (`robot-silhouette.test.ts`) y depuración. */
+/** Medidas de las piezas tal como salieron de Blender; las usa el contrato de silueta de los tests. */
 export function robotBoxesFor(kind: number): readonly RobotBox[] {
-  return rigPartsFor(kind).boxes;
+  return pieces.pieces[MODEL_NAME[kind] ?? 'scout'].map(({ part, center, size, color, glow }) => ({
+    part, x: center[0], y: center[1], z: center[2], sx: size[0], sy: size[1], sz: size[2], color, glow,
+  }));
 }
 
-/** Ejes de articulación expuestos (cilindros) del rig. */
-export function robotCylindersFor(kind: number): readonly Cylinder[] {
-  return rigPartsFor(kind).cylinders;
-}
-
-/** Geometría de un tipo: posiciones en el espacio local de cada pieza, con `aPart` y `aBlink` por vértice. */
+/** Geometría de un tipo: posiciones en el espacio local de cada pieza, con `aPart` y `aBlink` por vértice. El resto
+ * de los atributos los consume `models/model-material.ts`. */
 export function buildRobotGeometry(kind: number): THREE.BufferGeometry {
-  const builder = new MeshBuilder();
-  const parts: number[] = [];
-  const color = new THREE.Color();
-  const rgbOf = (hex: number): [number, number, number] => {
-    color.setHex(hex);
-    return [color.r, color.g, color.b];
-  };
-  // Cajas y ejes de articulación comparten el ambiente del builder: cero allocations por frame (solo boot).
-  const cylinder = new THREE.CylinderGeometry(1, 1, 1, 6);
-  for (const cyl of robotCylindersFor(kind)) {
-    const before = builder.vertexCount;
-    const g = cylinder.clone();
-    g.scale(cyl.r, 1, cyl.r);
-    g.scale(1, cyl.len / 2, 1);
-    if (cyl.axis === 'x') g.rotateZ(Math.PI / 2);
-    else if (cyl.axis === 'z') g.rotateX(Math.PI / 2);
-    g.translate(cyl.x, cyl.y, cyl.z);
-    builder.addGeometry(g, rgbOf(cyl.color), 0);
-    g.dispose();
-    for (let i = before; i < builder.vertexCount; i += 1) parts.push(cyl.part);
-  }
-  for (const box of robotBoxesFor(kind)) {
-    const before = builder.vertexCount;
-    const rgb = rgbOf(box.color);
-    const round = Math.min(box.round ?? 0, box.sx * 0.45, box.sy * 0.45, box.sz * 0.45);
-    if (round > 0.004 && !box.glow) {
-      const rounded = new RoundedBoxGeometry(box.sx, box.sy, box.sz, box.roundSeg ?? 1, round);
-      rounded.translate(box.x, box.y, box.z);
-      builder.addGeometry(rounded, rgb, 0);
-      rounded.dispose();
-    } else {
-      builder.addBox(box.x, box.y, box.z, box.sx, box.sy, box.sz, { rgb, blink: box.glow ? 1 : 0 });
-    }
-    for (let i = before; i < builder.vertexCount; i += 1) parts.push(box.part);
-  }
-  cylinder.dispose();
-  const geometry = builder.build();
-  geometry.setAttribute('aPart', new THREE.Float32BufferAttribute(parts, 1));
+  const mesh = MODELS.mesh(MODEL_NAME[kind] ?? 'scout');
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(mesh.position, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(mesh.normal, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(mesh.color, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(mesh.uv, 2));
+  geometry.setAttribute('aFinish', new THREE.BufferAttribute(mesh.finish, 2));
+  geometry.setAttribute('aShade', new THREE.BufferAttribute(mesh.shade, 1));
+  geometry.setAttribute('aPart', new THREE.BufferAttribute(Float32Array.from(mesh.tag), 1));
+  geometry.setAttribute('aBlink', new THREE.BufferAttribute(Float32Array.from(mesh.glow), 1));
+  geometry.setIndex(new THREE.BufferAttribute(mesh.index, 1));
   return geometry;
 }
 
@@ -380,7 +158,19 @@ export interface PoseInput {
   time: number;
   /** Progreso de la caída al morir, 0..1. */
   death: number;
+  /** Sacudida por un impacto reciente, 0..1, y hacia qué lado gira el torso (-1 o 1). */
+  flinch?: number;
+  flinchSide?: number;
+  /** Cómo cae al morir. */
+  fall?: number;
+  /** Giro de la cadera hacia donde camina, respecto del frente del robot. */
+  hips?: number;
+  /** Giro del torso hacia el jugador, respecto del frente del robot. */
+  aim?: number;
 }
+
+/** Tres caídas: que una oleada entera no se desplome igual. */
+export const FALL = { forward: 0, back: 1, side: 2 } as const;
 
 /** Rotaciones locales (rad) por pieza y desplazamiento vertical de la pelvis. */
 export interface PoseAngles {
@@ -409,7 +199,9 @@ export function poseAnglesInto(input: PoseInput, out: PoseAngles): PoseAngles {
   const c = Math.cos(input.phase);
   const swing = 0.55 * walk;
 
-  // Base: caminata (o quieto) con brazos en contrafase y una respiración leve.
+  // Base: caminata (o quieto) con cadera y torso en contrafase y una respiración leve.
+  out.y[PART.pelvis] = 0.09 * walk * s;
+  out.z[PART.pelvis] = 0.035 * walk * c;
   out.x[PART.thighL] = -swing * s;
   out.x[PART.thighR] = swing * s;
   out.x[PART.shinL] = 0.9 * walk * Math.max(0, -c) + 0.06;
@@ -421,10 +213,14 @@ export function poseAnglesInto(input: PoseInput, out: PoseAngles): PoseAngles {
   out.z[PART.upperArmL] = -0.08;
   out.z[PART.upperArmR] = 0.08;
   out.x[PART.torso] = 0.1 * walk + 0.02 * Math.sin(input.time * 2.1);
-  out.y[PART.torso] = 0.08 * walk * s;
+  out.y[PART.torso] = -0.15 * walk * s;
   out.pelvisDrop = 0.035 * walk * Math.abs(c);
 
   const kind = input.kind;
+  carry(kind, walk, s, out);
+  // La cabeza compensa el torso para no perder de vista al jugador; quieto, barre el sector.
+  out.x[PART.head] = -0.6 * out.x[PART.torso];
+  out.y[PART.head] = 0.10 * walk * s + (1 - walk) * 0.30 * Math.sin(input.time * 0.7);
   switch (input.state) {
     case ENEMY_STATE.aim:
       if (kind === ENEMY_KIND.sentinel) {
@@ -487,7 +283,27 @@ export function poseAnglesInto(input: PoseInput, out: PoseAngles): PoseAngles {
       break;
   }
 
-  if (input.death > 0) {
+  // Piernas hacia donde va y torso hacia el blanco: sin esto camina de costado, como si resbalara.
+  const hips = (input.hips ?? 0) * walk;
+  out.y[PART.pelvis] += hips;
+  out.y[PART.torso] += (input.aim ?? 0) - hips;
+
+  const flinch = input.flinch ?? 0;
+  if (flinch > 0) {
+    const side = input.flinchSide ?? 1;
+    out.x[PART.torso] -= 0.34 * flinch;
+    out.y[PART.torso] += 0.30 * side * flinch;
+    out.z[PART.torso] += 0.10 * side * flinch;
+    out.x[PART.head] -= 0.30 * flinch;
+    out.y[PART.head] += 0.22 * side * flinch;
+    out.z[PART.upperArmL] -= 0.35 * flinch;
+    out.z[PART.upperArmR] += 0.35 * flinch;
+    out.pelvisDrop += 0.05 * flinch;
+  }
+
+  if (input.death > 0 && (input.fall ?? FALL.forward) !== FALL.forward) {
+    topple(rig, input.fall!, ease(clamp01(input.death)), input.flinchSide ?? 1, out);
+  } else if (input.death > 0) {
     // Se desploma: rodillas al suelo y torso hacia delante.
     const d = ease(clamp01(input.death));
     out.pelvisDrop = Math.max(out.pelvisDrop, d * (rig.hipY - 0.2));
@@ -503,6 +319,52 @@ export function poseAnglesInto(input: PoseInput, out: PoseAngles): PoseAngles {
     out.x[PART.foreArmR] = -0.2;
   }
   return out;
+}
+
+/** Porte de cada clase al desplazarse: qué lleva en las manos cambia cómo camina. */
+function carry(kind: number, walk: number, s: number, out: PoseAngles): void {
+  if (kind === ENEMY_KIND.sentinel) {
+    // Rifle listo y escudo al frente; el arma no bracea.
+    out.x[PART.upperArmR] = -0.38 + 0.05 * walk * s;
+    out.x[PART.foreArmR] = -0.84;
+    out.x[PART.upperArmL] = -0.52 - 0.06 * walk * s;
+    out.x[PART.foreArmL] = -0.95;
+    out.y[PART.upperArmL] = -0.28;
+    out.x[PART.torso] += 0.05 * walk;
+  } else if (kind === ENEMY_KIND.interceptor) {
+    // Corre volcado hacia delante con las cuchillas atrás.
+    out.x[PART.torso] += 0.30 * walk;
+    for (const [upper, fore, side] of ARMS) {
+      out.x[upper] = 0.05 + 0.80 * walk - side * 0.16 * walk * s;
+      out.x[fore] = -0.35 - 0.20 * walk;
+      out.z[upper] = side * (0.08 + 0.24 * walk);
+    }
+  } else {
+    out.x[PART.foreArmL] = out.x[PART.foreArmR] = -0.35 - 0.75 * walk;
+  }
+}
+
+/** Caída de espaldas o de costado: el cuerpo entero gira desde la pelvis y los miembros quedan sueltos. */
+function topple(rig: RigSpec, fall: number, d: number, side: number, out: PoseAngles): void {
+  const back = fall === FALL.back;
+  out.pelvisDrop = Math.max(out.pelvisDrop, d * (rig.hipY - 0.2));
+  if (back) out.x[PART.pelvis] = -1.42 * d;
+  else {
+    out.z[PART.pelvis] = 1.36 * side * d;
+    out.y[PART.pelvis] = 0.7 * side * d;
+  }
+  out.x[PART.torso] = (back ? -0.18 : 0.25) * d;
+  out.x[PART.head] = (back ? -0.35 : 0.2) * d;
+  out.x[PART.thighL] = (back ? -0.55 : -0.7) * d;
+  out.x[PART.thighR] = (back ? -0.15 : 0.1) * d;
+  out.x[PART.shinL] = 0.95 * d;
+  out.x[PART.shinR] = 0.35 * d;
+  out.x[PART.upperArmL] = (back ? 0.6 : -0.9) * d;
+  out.x[PART.upperArmR] = (back ? 0.3 : -0.4) * d;
+  out.z[PART.upperArmL] = -0.95 * d;
+  out.z[PART.upperArmR] = 0.80 * d;
+  out.x[PART.foreArmL] = -0.5 * d;
+  out.x[PART.foreArmR] = -0.3 * d;
 }
 
 /** Calcula las matrices de pieza en el espacio del modelo. Escribe `PART_COUNT * 16` floats en `out` desde `offset`. */

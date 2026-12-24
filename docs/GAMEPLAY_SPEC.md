@@ -5,7 +5,7 @@ contraparte medida de `SPEC.md`, que dice qué se quería. Si un valor cambia en
 documento se actualiza en el mismo commit; si discrepa de `SPEC.md`, manda el código y se registra
 abajo como decisión abierta.
 
-Versiones actuales (pase visual y de combate): `SCORE_VERSION` 5, `OVERFLOW_SCORE_VERSION` 5, `LOG_VERSION` 5,
+Versiones actuales ([ADR 0008](adr/0008-fair-enemies.md)): `SCORE_VERSION` 6, `OVERFLOW_SCORE_VERSION` 6, `LOG_VERSION` 6,
 `SETTINGS_VERSION` 3.
 
 ## Simulación
@@ -68,7 +68,7 @@ está activa.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Scout | 35 | 3.9 m/s | 26 m | 2.6 m | 12 | 0.36 s | 1.15 s |
 | Sentinel | 55 | 2.0 m/s | 32 m | 20 m (rango preferido 11) | 10 × 3 ráfaga | 0.62 s | 2.3 s |
-| Interceptor | 28 | 5.5 m/s | 26 m | 1.4 m (embestida a 12 m/s, órbita a 3.2 m) | 24 | 0.45 s | 1.3 s |
+| Interceptor | 28 | 5.5 m/s | 26 m | 1.4 m (embestida a 12 m/s, órbita a 3.2 m) | 24 | 0.6 s | 1.3 s |
 
 Fuente: `core/src/enemy.rs`. En Overflow la vida sube 4 % por oleada con tope ×2.
 
@@ -77,10 +77,20 @@ waypoint (0.6 rad) al llegar a 0.8 m o a los 4 s; un waypoint tapado por una par
 patrulla sin detectar al jugador sale a buscarlo (scouts y sentinels persiguen; interceptores flanquean). Sin esto, una oleada podía quedar
 abierta si un enemigo aparecía fuera de línea de visión (hallazgo A-13).
 
-**Combate (v5).**
-- El centinela dispara con una dispersión de `0.012 + 0.0015 × velocidad del jugador` (rad): quedarse quieto
-  es peligroso, moverse lo esquiva.
-- La embestida del interceptor apunta 0.22 s por delante del jugador.
+**Combate (v6).** El porqué y las fuentes están en el [ADR 0008](adr/0008-fair-enemies.md).
+- El centinela adelanta cada bala entre 0 y 0.16 s de la velocidad lateral del jugador, más una dispersión de 0.012 rad.
+  Entre 5 y 20 m acierta el 100 % a quien está quieto o corre hacia él, del 59 al 67 % a quien cruza caminando y del 41
+  al 50 % a quien cruza corriendo. Apuntar mientras se cruza frena, así que protege poco: a 11 m acierta el 89 %.
+- La embestida del interceptor fija su rumbo junto con el aviso, hacia donde estará el jugador si no cambia de
+  movimiento, y termina al llegar a ese punto. Se esquiva saliendo de la línea: caminando si se reacciona antes de 0.40 s,
+  corriendo antes de 0.45 s. Quedarse quieto o seguir igual recibe el golpe más del 90 % de las veces.
+- Un galón ámbar en el HUD señala la embestida que viene de fuera de cuadro.
+
+**Apariciones (v6).** Cada enemigo entra por un punto a 9 m o más donde el jugador no le vería ni la cabeza ni los
+hombros, y que no es el último que se usó, al azar entre la mitad más lejana de los que cumplen (mínimo tres). Si ninguno
+cumple, cede primero la repetición y al final la vista.
+
+**Persecución y separación.**
 - Un interceptor que flanquea sin línea de visión durante 6 s pasa a perseguir.
 - La separación entre robots resuelve colisión con el mapa: ninguno queda dentro de una pared.
 
@@ -90,11 +100,15 @@ Bot de referencia (`core/src/scenarios.rs::competent_bot`): reacción de 0.25 s,
 strafe alterno cada 1.2 s, carabina. No juega el objetivo, así que nunca gana: mide cuánto resiste. 10 semillas
 por sector, 180 s. Reproducir: `cargo test --manifest-path core/Cargo.toml --release --lib difficulty_report -- --ignored --nocapture`.
 
-| Sector | Bot muerto (v4 → v5) | Vida media del bot (v4 → v5) | Jugador quieto muere a (v4 → v5) |
+| Sector | Bot muerto (v4 → v5 → v6) | Vida media del bot (v4 → v5 → v6) | Jugador quieto muere a (v4 → v5 → v6) |
 | --- | --- | --- | --- |
-| 01 | 9/10 → 10/10 | 144 → 120 s | 38.5 → 20.9 s |
-| 02 | 0/10 (16 de daño en 3 min) → 10/10 | 180 → 96 s | 37.5 → 28.1 s |
-| 03 | 10/10 → 10/10 | 128 → 125 s | 38.7 → 23.0 s |
+| 01 | 9/10 → 10/10 → 10/10 | 144 → 120 → 122 s | 38.5 → 20.9 → 18.3 s |
+| 02 | 0/10 (16 de daño en 3 min) → 10/10 → 10/10 | 180 → 96 → 101 s | 37.5 → 28.1 → 27.3 s |
+| 03 | 10/10 → 10/10 → 9/10 | 128 → 125 → 153 s | 38.7 → 23.0 → 21.1 s |
+
+La v6 mueve poco estas cifras. Medido cada cambio por separado, casi toda la diferencia viene de las apariciones: en el
+sector 03 los enemigos llegan repartidos y el bot aguanta 28 s más. El bot no reacciona a los avisos, así que no mide
+cuánto gana quien sí los usa.
 
 Lectura: el sector 02 era trivial por un error (robots incrustados en paredes que perseguían para siempre), no
 por diseño. Un primer ajuste con scouts en zigzag dejó el sector 03 **más fácil** (6/10, 164 s): el zigzag los
@@ -131,5 +145,6 @@ menos 2 por punto de daño. Fuente: `core/src/sim.rs`.
 | D-1 | Umbral de headshot a `0.78 × h` | `SPEC.md` no define la intención. No se tocó |
 | D-2 | 6 s para que la patrulla salga a buscar y lazo de 4 m | Medido con el bot, sin playtest humano |
 | D-5 | El bot no juega el objetivo | La dificultad real de ganar una misión no está medida |
+| D-6 | Dos interceptores pueden embestir a la vez | No hay límite de atacantes simultáneos. Falta playtest humano |
 | D-3 | Sprint táctil con el stick a >0.9 | El stick limita por eje: la diagonal completa también corre. Falta probar en dispositivo |
 | D-4 | `SPEC.md` §3.5 describe estados distintos por enemigo (Detect, Scan, Retreat) | El código usa una máquina común con `ST_*`; la equivalencia es aproximada |

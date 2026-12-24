@@ -96,6 +96,8 @@ export const EVT = {
   nodeProgress: 15,
   emptyMag: 16,
   enemyWindup: 17,
+  /** Sigue al `enemyShot` que falló: a, b, c = dónde terminó la bala; d = 1 si dio en algo sólido. */
+  enemyMiss: 18,
 } as const;
 
 /** WAVE_START: a = wave number, b = reason (mirrors protocol.rs). */
