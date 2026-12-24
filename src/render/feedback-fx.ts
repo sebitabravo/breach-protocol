@@ -116,7 +116,8 @@ export class FeedbackFx {
         }`,
     });
     this.cards = new THREE.InstancedMesh(plane, material, TOTAL);
-    this.cases = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.021, 0.024, 0.088, 6, 1),
+    // Apenas sobre el tamaño real, para que se lean.
+    this.cases = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0085, 0.0095, 0.050, 8, 1),
       new THREE.MeshStandardMaterial({ color: 0xc68a43, roughness: 0.42, metalness: 0.44, emissive: 0x5c3210, emissiveIntensity: 0.38 }), FEEDBACK_CAP.casings);
     this.cards.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.cases.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

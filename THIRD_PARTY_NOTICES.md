@@ -132,8 +132,9 @@ Las licencias copiadas están en `public/assets/licenses/`; los archivos,
 referencias y hashes individuales están en `public/assets/manifest.json`.
 El proyecto remapeó la paleta del atlas `colormap.png` a gris metal, menta y
 un acento cálido. Los dos GLB siguen referenciando ese atlas y no se modificaron.
-Los decals, la geometría de la arena y los enemigos son propios. Se usan fuentes
-del sistema y audio sintetizado; no se distribuyen fuentes embebidas.
+Los decals, la geometría de la arena, los modelos de robots, armas, manos y módulos
+(`art/blender`), sus atlas y la luz horneada son propios. El audio es sintetizado.
+Los rótulos de la arena usan Geist Mono, con su licencia en `public/fonts/LICENSE.txt`.
 
 ## Codec de texturas KTX2/Basis
 

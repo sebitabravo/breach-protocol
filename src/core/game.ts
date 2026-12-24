@@ -177,6 +177,7 @@ export class GameApp {
   private loop = new FixedStepLoop();
   private hooks = {
     reducedMotion: false,
+    reduceFlashes: false,
     onContextLost: (): void => this.handleContextLost(),
     onContextRestored: (): void => this.handleContextRestored(),
   };

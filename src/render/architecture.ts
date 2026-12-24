@@ -232,8 +232,12 @@ export function fixture(lit: MeshBuilder, mist: MeshBuilder, b: ArenaBox, color:
 
 /** S-01 floor plan in metres. All stamps are flush render-only quads. */
 export function controlFloor(decals: MeshBuilder, mist: MeshBuilder, bayX: number): void {
-  const mark = (tile: Parameters<typeof controlDecalUV>[0], x: number, z: number, w: number, d: number, rgb = WHITE) =>
-    floorPaint(decals, x, z, w / 2, d / 2, 0.009, rgb, controlDecalUV(tile));
+  const mark = (
+    tile: Parameters<typeof controlDecalUV>[0], x: number, z: number, w: number, d: number, rgb = WHITE) => {
+    const [u0, v0, u1, v1] = controlDecalUV(tile);
+    // floorPaint lleva la parte alta de la imagen hacia +Z. Con texto eso lo espeja para quien entra mirando a -Z.
+    floorPaint(decals, x, z, w / 2, d / 2, 0.009, rgb, tile === 'code' ? [u0, v1, u1, v0] : [u0, v0, u1, v1]);
+  };
   const oldPaint = tint(FINISH.steel.color);
   for (const z of [3.55, 5.95, 8.35, 10.75, 13.15]) {
     mark('chevrons', 0, z, 2.6, 1.78, oldPaint);

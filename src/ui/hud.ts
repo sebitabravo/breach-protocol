@@ -10,6 +10,7 @@ import type { Mode } from '../core/screens';
 import type { FeedKind } from '../core/events';
 import { damageBearing } from '../core/bearing';
 import { FIXED_DT } from '../core/loop';
+import { aimFov, angleToPixels } from '../core/optics';
 import { rgbOf, STATE_COLORS } from '../render/palette';
 import { t, formatClock, formatNumber } from '../i18n/runtime';
 import { byId } from './dom';
@@ -91,6 +92,13 @@ export function traceEnemyMarker(
 export function damageFlashAlpha(damageAge: number, reduced: boolean): number {
   const fade = Math.max(0, 1 - damageAge / 0.6);
   return fade * (reduced ? 0.25 : 0.9);
+}
+
+export type HitKind = 'body' | 'head' | 'kill';
+
+/** Apertura de la cruz en píxeles: el cono real del disparo proyectado con la lente vigente. */
+export function crosshairGap(spread: number, ads: number, viewportHeight: number): number {
+  return Math.round(Math.min(96, 3 + angleToPixels(spread, viewportHeight, aimFov(ads))));
 }
 
 export class Hud {
@@ -193,7 +201,7 @@ export class Hud {
     window.clearTimeout(this.hpTimer);
     this.damageSeen = -1;
     delete this.hpTrack.dataset.flash;
-    this.hitMarker.classList.remove('is-hot', 'is-kill');
+    this.hitMarker.classList.remove('is-hot', 'is-kill', 'is-head');
   }
 
   update(state: Snapshot, usingTouch: boolean): void {
@@ -300,7 +308,13 @@ export class Hud {
       this.reloadHint.textContent = hint;
     });
 
-    const gap = Math.round(4 + Math.min(28, state.spread * 520));
+    // Al recargar el arma sale de la línea de mira (viewmodel.ts), así que la cruz vuelve.
+    const aiming = state.ads > 0.6 && !state.reloading;
+    this.set('aiming', aiming, () => {
+      this.crosshair.classList.toggle('is-aiming', aiming);
+    });
+
+    const gap = crosshairGap(state.spread, state.ads, window.innerHeight);
     this.set('gap', gap, () => {
       this.crosshair.style.setProperty('--gap', `${gap}px`);
     });
@@ -350,9 +364,11 @@ export class Hud {
     }
   }
 
-  /** Marca de impacto; `kill` cambia el color a peligro. Ligada a EVT.enemyHit / EVT.enemyDied. */
-  flashHit(kill: boolean): void {
-    this.hitMarker.classList.toggle('is-kill', kill);
+  /** Marca de impacto. Se llama una vez por cuadro con lo más importante que pasó: alternar por cada
+   * perdigón dejaba la animación sin reiniciar cuando la cuenta era par. */
+  flashHit(kind: HitKind): void {
+    this.hitMarker.classList.toggle('is-kill', kind === 'kill');
+    this.hitMarker.classList.toggle('is-head', kind === 'head');
     this.hitMarker.classList.toggle('is-repeat');
     this.hitMarker.classList.add('is-hot');
     window.clearTimeout(this.hitTimer);

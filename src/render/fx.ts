@@ -26,10 +26,10 @@ const SURFACE_SPARK: Record<number, number> = {
   0: 0x96aaba, // wall: acero pálido
   1: 0x8a9aa6, // floor: polvo
   2: 0xffb35c, // crate: ámbar
-  3: 0xbfe9ff, // pillar: cian frío
+  3: 0xffc88a, // pillar: revestimiento de chapa
   4: 0x5ce08b, // plinth: terminal, menta
   5: 0xffb35c, // cover: ámbar
-  6: 0x4de3c6, // rack: teal
+  6: 0xffc27a, // rack: chapa
   7: 0xffd28a, // deck: cálido
 };
 const SURFACE_DEFAULT = 0x96aaba;
@@ -84,6 +84,41 @@ export function impactFace(solids: readonly SurfaceSolid[], hit: THREE.Vector3, 
   normal.set(0, 0, 0).setComponent(axis, direction);
   point.copy(hit).setComponent(axis, plane + direction * offset);
   return true;
+}
+
+/** Segundos de recorrido que deja marcados una chispa: el obturador de la cámara. */
+const SHUTTER = 0.024;
+
+/** Cada chispa es un trazo en la dirección en que vuela, no un cuadrado: el punto crece hasta contenerlo. */
+function streakSparks(material: THREE.PointsMaterial): void {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec3 aVelocity;
+varying vec2 vAlong;
+varying float vSlim;`)
+      .replace('#include <logdepthbuf_vertex>', `#include <logdepthbuf_vertex>
+  vec4 tail = projectionMatrix * modelViewMatrix * vec4(position - aVelocity * ${SHUTTER}, 1.0);
+  vec2 half_ = scale * vec2(projectionMatrix[1][1] / projectionMatrix[0][0], 1.0);
+  vec2 streak = tail.w > 0.0 ? (gl_Position.xy / gl_Position.w - tail.xy / tail.w) * half_ : vec2(0.0);
+  float reach = min(length(streak), 90.0);
+  float thick = max(1.6, gl_PointSize);
+  vAlong = reach > 0.5 ? normalize(streak) : vec2(0.0, 1.0);
+  gl_PointSize = reach + thick * 2.0;
+  vSlim = thick / gl_PointSize;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vAlong;\nvarying float vSlim;')
+      .replace('#include <map_particle_fragment>', `vec2 at = vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) * 2.0 - 1.0;
+  float across = abs(dot(at, vec2(-vAlong.y, vAlong.x))), along = dot(at, vAlong);
+  // Más brillante en la punta y afinada hacia la cola.
+  float glow = (
+    1.0 - smoothstep(
+      vSlim * 0.35, vSlim, across)) * smoothstep(-1.0, 0.75, along) * (1.0 - smoothstep(0.8, 1.0, along));
+  if (glow < 0.01) discard;
+  diffuseColor.rgb *= 2.6;
+  diffuseColor.a *= glow;`);
+  };
+  material.customProgramCacheKey = () => 'bp-spark-streak';
 }
 
 const tmpColor = new THREE.Color();
@@ -215,15 +250,17 @@ export class FxPool {
     const sparkGeom = new THREE.BufferGeometry();
     sparkGeom.setAttribute('position', new THREE.BufferAttribute(this.sparkPos, 3));
     sparkGeom.setAttribute('color', new THREE.BufferAttribute(this.sparkCol, 3));
+    sparkGeom.setAttribute('aVelocity', new THREE.BufferAttribute(this.sparkVel, 3));
     sparkGeom.setDrawRange(0, this.budget);
     const sparkMat = new THREE.PointsMaterial({
-      size: 0.055,
+      size: 0.016,
       sizeAttenuation: true,
       vertexColors: true,
       blending: THREE.AdditiveBlending,
       transparent: true,
       depthWrite: false,
     });
+    streakSparks(sparkMat);
     this.sparks = new THREE.Points(sparkGeom, sparkMat);
     this.sparks.frustumCulled = false;
     this.sparks.visible = false;
@@ -264,12 +301,12 @@ export class FxPool {
 
   /** Small impact spark puff at a world position. */
   impact(pos: THREE.Vector3, colour: number): void {
-    this.spawnSparks(pos, 8, colour, 2.2);
+    this.spawnSparks(pos, 11, colour, 5.2);
   }
 
   /** Death explosion: `count` radial sparks around a world position. */
   burst(pos: THREE.Vector3, count: number, colour: number): void {
-    this.spawnSparks(pos, count, colour, 5.5);
+    this.spawnSparks(pos, count, colour, 7.5);
   }
 
   /** Advances all effects. `dt` in seconds. */
@@ -350,8 +387,9 @@ export class FxPool {
   }
 
   private markSparksDirty(): void {
-    (this.sparks.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    (this.sparks.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+    for (const name of ['position', 'color', 'aVelocity']) {
+      (this.sparks.geometry.getAttribute(name) as THREE.BufferAttribute).needsUpdate = true;
+    }
   }
 
   private spawnSparks(pos: THREE.Vector3, count: number, colour: number, speed: number): void {

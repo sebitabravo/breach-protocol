@@ -8,6 +8,10 @@ dist/
 target/
 core/target/
 
+# Python bytecode and Blender backups from art/blender
+__pycache__/
+*.blend1
+
 # Playwright
 playwright-report/
 test-results/

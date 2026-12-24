@@ -1,14 +1,21 @@
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { applyFinishes, FINISH_SURFACE } from './finishes';
+import { receiveBakedLight } from './light-volume';
+import { applyModelMaps, type ModelMaps } from './models/model-material';
 
-export const SURFACE = { floor: 0, concrete: 1, metal: 2, enclosure: 3, foliage: 6 } as const;
+export const SURFACE = { floor: 0, concrete: 1, metal: 2, enclosure: 3, foliage: 6, panel: 12 } as const;
 export const TILE = { floor: 4, wall: 3, metal: 1.5 } as const;
 export const MAP_NAMES = ['floor', 'wall', 'metal'] as const;
 export const MAP_SUFFIXES = ['diff', 'nor', 'arm'] as const;
 export type TextureVariant = 'ktx2' | 'webp';
 export const TEXTURE_VARIANTS: readonly TextureVariant[] = ['ktx2', 'webp'];
 
+/**
+ * Corrección de albedo por juego de mapas (piso, muro, metal). Los de hormigón son fotos oscuras y verdosas:
+ * tal cual reflejan un 2 % de la luz, contra 15 a 30 % del material real, y el piso se come la iluminación.
+ */
+const ALBEDO = [[4.8, 4.2, 4.9], [2.9, 2.8, 3.0], [1.2, 1.2, 1.2]] as const;
 /** Misma intensidad en piso, muro y metal: el canal R del ARM ya está en VRAM. */
 const AO_INTENSITY = 0.38;
 
@@ -46,6 +53,18 @@ export interface SurfaceTextureDeps {
   loadKtx2?(suffix: MapSuffix, url: string): Promise<THREE.Texture>;
 }
 
+/**
+ * El transcodificador de Basis arma funciones con `Function`. Donde la CSP lo prohíbe (la de vercel.json), su worker
+ * muere sin avisar y la carga no termina nunca: ni KTX2 ni WebP. Por eso se pregunta antes, con una cadena fija.
+ */
+export function canRunTranscoder(): boolean {
+  try {
+    return typeof new Function('') === 'function';
+  } catch {
+    return false;
+  }
+}
+
 function defaultSurfaceDeps(renderer: THREE.WebGLRenderer): SurfaceTextureDeps {
   const loader = new THREE.TextureLoader();
   const anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
@@ -54,7 +73,7 @@ function defaultSurfaceDeps(renderer: THREE.WebGLRenderer): SurfaceTextureDeps {
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.anisotropy = anisotropy;
   };
-  const ktx2 = compressedFormatSupport(renderer.extensions).length
+  const ktx2 = compressedFormatSupport(renderer.extensions).length && canRunTranscoder()
     ? new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).detectSupport(renderer)
     : null;
   return {
@@ -69,6 +88,17 @@ function defaultSurfaceDeps(renderer: THREE.WebGLRenderer): SurfaceTextureDeps {
   };
 }
 
+/** Módulos de Blender: color por vértice hasta que llega su atlas, que ya trae el color final. */
+function panelMaterial(): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <color_fragment>', '#ifndef USE_MAP\n  diffuseColor.rgb *= vColor;\n#endif');
+  };
+  return material;
+}
+const PANEL_GROUP = 4;
+
 /** Shared by all sectors for the lifetime of one renderer. Start without maps,
  * then commit each material's complete set in one operation. */
 export class ArenaSurfaces {
@@ -81,12 +111,23 @@ export class ArenaSurfaces {
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, envMapIntensity: 0.82 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.90, metalness: 0.62, envMapIntensity: 0.95 }),
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.89, side: THREE.DoubleSide, emissive: 0x16200c, emissiveIntensity: 0.5 }),
+    panelMaterial(),
   ];
   private readonly maps = new Set<THREE.Texture>();
   private started = false;
   private disposed = false;
 
-  constructor() { applyFinishes(this.materials[SURFACE.metal]); }
+  constructor() {
+    applyFinishes(this.materials[SURFACE.metal]);
+    this.materials.forEach((material, slot) => {
+      const patch = material.onBeforeCompile;
+      material.onBeforeCompile = (shader, renderer) => {
+        patch.call(material, shader, renderer);
+        receiveBakedLight(shader);
+      };
+      material.customProgramCacheKey = () => `bp-arena-${slot}`;
+    });
+  }
 
   load(renderer: THREE.WebGLRenderer, changed: () => void,
     deps: SurfaceTextureDeps = defaultSurfaceDeps(renderer)): void {
@@ -107,6 +148,8 @@ export class ArenaSurfaces {
       const [diff, normal, arm] = maps;
       const mat = this.materials[index];
       mat.map = diff;
+      const [red, green, blue] = ALBEDO[index];
+      mat.color.setRGB(red, green, blue);
       mat.normalMap = normal;
       mat.normalScale.setScalar([0.42, 0.74, 0.47][index]);
       // Canal 0 es `uv`, el único atributo que escribe la arena. Sin esto
@@ -137,6 +180,14 @@ export class ArenaSurfaces {
     });
   }
 
+  /** El renderer es dueño de las texturas del atlas. */
+  setPanelMaps(maps: ModelMaps): void {
+    if (this.disposed) return;
+    const material = this.materials[PANEL_GROUP];
+    material.roughness = material.metalness = 1; // Los valores los trae el ORM.
+    applyModelMaps(material, maps);
+  }
+
   /** Three takes scene.environmentIntensity for inherited IBL. Bind the same
    * PMREM explicitly so only the floor honours its lower intensity cap. */
   setFloorEnvironment(map: THREE.Texture | null, rotation: THREE.Euler): void {
@@ -154,15 +205,17 @@ export class ArenaSurfaces {
   }
 }
 
-/** Sort index ranges, not vertices, to keep the lit arena one mesh/four draws. */
+/** Sort index ranges, not vertices, to keep the lit arena one mesh with a draw per material in use. */
 export function groupSurfaces(geometry: THREE.BufferGeometry): void {
   const surface = geometry.getAttribute('aSurface');
   const index = geometry.getIndex()!;
-  const groups: number[][] = [[], [], [], []];
+  const groups: number[][] = [[], [], [], [], []];
   for (let i = 0; i < index.count; i += 3) {
     const a = index.getX(i);
     const id = surface.getX(a);
-    groups[id >= FINISH_SURFACE.paint ? SURFACE.metal : id === SURFACE.foliage ? 3 : id % SURFACE.enclosure].push(a, index.getX(i + 1), index.getX(i + 2));
+    const group = id === SURFACE.panel ? PANEL_GROUP : id >= FINISH_SURFACE.paint ? SURFACE.metal
+      : id === SURFACE.foliage ? 3 : id % SURFACE.enclosure;
+    groups[group].push(a, index.getX(i + 1), index.getX(i + 2));
   }
   let offset = 0;
   groups.forEach((indices, material) => {

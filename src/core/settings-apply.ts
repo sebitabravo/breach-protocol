@@ -17,7 +17,7 @@ import type { QualityController } from './quality';
 export interface SettingsApplyContext {
   app: HTMLElement;
   motionPreference: MediaQueryList;
-  hooks: { reducedMotion: boolean };
+  hooks: { reducedMotion: boolean; reduceFlashes?: boolean };
   audio: AudioManager;
   input: InputManager | null;
   quality: QualityController;
@@ -53,6 +53,7 @@ export function applySettings(ctx: SettingsApplyContext, settings: Settings): vo
 
 export function applyMotionPreference(ctx: SettingsApplyContext, settings: Settings): void {
   ctx.hooks.reducedMotion = settings.reduceMotion || ctx.motionPreference.matches;
+  ctx.hooks.reduceFlashes = settings.reduceFlashes || ctx.hooks.reducedMotion;
   ctx.app.dataset.motion = ctx.hooks.reducedMotion ? 'reduce' : 'full';
-  ctx.hud?.setReduceFlashes(settings.reduceFlashes || ctx.hooks.reducedMotion);
+  ctx.hud?.setReduceFlashes(ctx.hooks.reduceFlashes);
 }

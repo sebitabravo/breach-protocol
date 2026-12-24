@@ -5,6 +5,7 @@
  * Sin assets externos (S14): robots, viewmodels y arena salen de esta primitiva.
  */
 import * as THREE from 'three';
+import type { ModelMesh } from './models/model-pack';
 
 export interface BoxPart {
   x: number;
@@ -138,6 +139,27 @@ export class MeshBuilder {
     }
     const index = geometry.getIndex();
     for (let i = 0; i < (index?.count ?? pos.count); i += 1) this.indices.push(base + (index ? index.getX(i) : i));
+  }
+
+  /** Malla de Blender colocada en el sector. Escalas chicas por eje: la normal se renormaliza. */
+  addModel(mesh: ModelMesh, place: THREE.Matrix4, surface: number): void {
+    const base = this.vertexCount, m = place.elements;
+    const { position, normal, color, uv } = mesh;
+    for (let i = 0; i < position.length; i += 3) {
+      const [x, y, z] = [position[i], position[i + 1], position[i + 2]];
+      const [nx, ny, nz] = [normal[i], normal[i + 1], normal[i + 2]];
+      const n = [0, 1, 2].map((row) => m[row] * nx + m[row + 4] * ny + m[row + 8] * nz);
+      const length = Math.hypot(n[0], n[1], n[2]);
+      for (let row = 0; row < 3; row += 1) {
+        this.positions.push(m[row] * x + m[row + 4] * y + m[row + 8] * z + m[row + 12]);
+        this.normals.push(n[row] / length);
+        this.colors.push(color[i + row]);
+      }
+      this.uvs.push(uv[i / 3 * 2], uv[i / 3 * 2 + 1]);
+      this.blinks.push(0);
+      this.surfaces.push(surface);
+    }
+    for (const index of mesh.index) this.indices.push(base + index);
   }
 
   build(): THREE.BufferGeometry {

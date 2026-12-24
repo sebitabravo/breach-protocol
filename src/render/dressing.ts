@@ -5,13 +5,14 @@
  *
  * - todos: tuberías y bandeja de cables pegadas a los muros, rejillas de ventilación.
  * - cryo: anillos de torre de enfriamiento en los pilares de altura completa.
- * - archive: paneles de servidor con LEDs parpadeantes en las caras de los racks,
- *   y barandilla con soportes en el borde del pasillo elevado.
+ * - archive: fondo y luces de estado de los racks (los equipos son módulos de Blender,
+ *   ver cladding.ts), y barandilla con soportes en el borde del pasillo elevado.
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { SOLID_KIND, type MapData, type Solid } from '../world/map';
 import { tint } from './architecture';
+import { rackLeds, rackModules } from './cladding';
 import { contactShadow } from './feedback-fx';
 import { FINISH, FINISH_SURFACE as S } from './finishes';
 import { FACE, type MeshBuilder } from './geometry';
@@ -49,8 +50,6 @@ const RAIL = 0x3b4a56;
 
 const PIPE_INSET = 0.22;
 const VENT_SPACING_M = 4.5;
-const RACK_LED_ROW = 0.32;
-const RACK_LED_COL = 0.42;
 const RING_T = 0.14;
 
 /** Caja de un muro: `inset` separa del plano, `depth` es el grosor, `t` el corrimiento a lo largo. */
@@ -126,49 +125,26 @@ export function towerRings(map: MapData, look: ThemeLook): DressBox[] {
   return out;
 }
 
-/** Hash determinista [0,1) para desfasar los parpadeos sin Math.random. */
-function hash01(a: number, b: number): number {
-  const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
-  return v - Math.floor(v);
-}
+/** Retiro del fondo respecto de la cara: detrás de los equipos, para que no pase luz entre ellos. */
+const RACK_BACKING = 0.115;
+const LED = { wide: 0.013, tall: 0.008, deep: 0.004 };
 
 /**
- * Panel de servidor en las dos caras largas de un rack, con LEDs parpadeantes.
- * Las caras largas dan al pasillo; el color alterna acento y tira del tema.
+ * Lo que acompaña a los módulos de una fila de racks: el fondo oscuro de cada cara larga y las luces de
+ * estado, donde las tiene cada equipo. El color alterna acento y tira del tema.
  */
 export function serverPanels(rack: Solid, look: ThemeLook, seed: number): DressBox[] {
-  const out: DressBox[] = [];
-  const sx = rack.max[0] - rack.min[0];
-  const sz = rack.max[2] - rack.min[2];
+  const [sx, sy, sz] = rack.min.map((lo, axis) => rack.max[axis] - lo);
   const alongZ = sz > sx;
-  const length = alongZ ? sz : sx;
-  const cu = alongZ ? (rack.min[2] + rack.max[2]) / 2 : (rack.min[0] + rack.max[0]) / 2;
-  const faceEdges: [number, number][] = alongZ
-    ? [[rack.min[0], -1], [rack.max[0], 1]]
-    : [[rack.min[2], -1], [rack.max[2], 1]];
-  const cols = Math.max(1, Math.floor((length - 0.6) / RACK_LED_COL));
-  const rows = 6;
-  for (const [edge, dir] of faceEdges) {
-    const faceMask = alongZ ? (dir > 0 ? FACE.posX : FACE.negX) : dir > 0 ? FACE.posZ : FACE.negZ;
-    const pos = edge + dir * 0.02;
-    const panelY = 1.5;
-    const panelH = 2.0;
-    const panel = alongZ
-      ? box('lit', pos, panelY, cu, 0.05, panelH, length - 0.6, PANEL, 1)
-      : box('lit', cu, panelY, pos, length - 0.6, panelH, 0.05, PANEL, 1);
-    out.push(panel);
-    for (let r = 0; r < rows; r += 1) {
-      for (let c = 0; c < cols; c += 1) {
-        const along = -(length - 0.6) / 2 + (c + 0.5) * ((length - 0.6) / cols);
-        const y = panelY - panelH / 2 + 0.25 + r * RACK_LED_ROW;
-        const hex = (r + c) % 2 === 0 ? look.accent : look.strip;
-        const blink = 0.01 + hash01(seed + r * 13, c * 7 + (dir > 0 ? 1 : 0)) * 0.98;
-        const led = alongZ
-          ? box('led', pos + dir * 0.03, y, cu + along, 0.02, 0.05, 0.05, hex, look.accentIntensity, { faces: faceMask, blink })
-          : box('led', cu + along, y, pos + dir * 0.03, 0.05, 0.05, 0.02, hex, look.accentIntensity, { faces: faceMask, blink });
-        out.push(led);
-      }
-    }
+  const [cx, cy, cz] = rack.min.map((lo, axis) => (lo + rack.max[axis]) / 2);
+  const out = [-1, 1].map((dir) => (alongZ
+    ? box('lit', cx + dir * (sx / 2 - RACK_BACKING), cy, cz, 0.02, sy, sz - 0.1, PANEL, 1)
+    : box('lit', cx, cy, cz + dir * (sz / 2 - RACK_BACKING), sx - 0.1, sy, 0.02, PANEL, 1)));
+  for (const { position: p, strip, blink } of rackLeds(rackModules(rack, seed), seed)) {
+    const dir = alongZ ? Math.sign(p.x - cx) : Math.sign(p.z - cz);
+    const faces = alongZ ? (dir > 0 ? FACE.posX : FACE.negX) : dir > 0 ? FACE.posZ : FACE.negZ;
+    out.push(box('led', p.x, p.y, p.z, alongZ ? LED.deep : LED.wide, LED.tall, alongZ ? LED.wide : LED.deep,
+      strip ? look.strip : look.accent, look.accentIntensity * 1.6, { faces, blink }));
   }
   return out;
 }

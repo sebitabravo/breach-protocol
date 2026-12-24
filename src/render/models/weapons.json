@@ -1,0 +1,379 @@
+{
+ "blender": "5.3.0",
+ "mounts": {
+  "PB-01": {
+   "right": {
+    "mesh": "glove.right",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.961262,
+     -0.275637,
+     0.0,
+     0.0,
+     0.275637,
+     0.961262,
+     0.0,
+     0.0,
+     -0.004,
+     0.052,
+     1.0
+    ]
+   },
+   "left": {
+    "mesh": "glove.pistol",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.961262,
+     -0.275637,
+     0.0,
+     0.0,
+     0.275637,
+     0.961262,
+     0.0,
+     0.0,
+     -0.01,
+     0.046,
+     1.0
+    ]
+   }
+  },
+  "AR-04": {
+   "right": {
+    "mesh": "glove.right",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.956305,
+     -0.292372,
+     0.0,
+     0.0,
+     0.292372,
+     0.956305,
+     0.0,
+     0.0,
+     -0.014,
+     0.058,
+     1.0
+    ]
+   },
+   "left": {
+    "mesh": "glove.fore",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.990268,
+     -0.139173,
+     0.0,
+     0.0,
+     0.139173,
+     0.990268,
+     0.0,
+     0.0,
+     0.008,
+     -0.366,
+     1.0
+    ]
+   }
+  },
+  "SG-08": {
+   "right": {
+    "mesh": "glove.right",
+    "matrix": [
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.898794,
+     -0.438371,
+     0.0,
+     0.0,
+     0.438371,
+     0.898794,
+     0.0,
+     0.0,
+     -0.014,
+     0.062,
+     1.0
+    ]
+   },
+   "left": {
+    "mesh": "glove.pump",
+    "matrix": [
+     -0.615662,
+     0.788011,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     -1.0,
+     0.0,
+     -0.788011,
+     -0.615662,
+     0.0,
+     0.0,
+     0.0,
+     -0.008,
+     -0.372,
+     1.0
+    ]
+   }
+  }
+ },
+ "materials": [
+  {
+   "name": "gun.steel",
+   "color": [
+    0.2664,
+    0.3095,
+    0.3325
+   ],
+   "roughness": 0.3,
+   "metalness": 0.95,
+   "glow": false
+  },
+  {
+   "name": "gun.blued",
+   "color": [
+    0.0369,
+    0.0482,
+    0.0578
+   ],
+   "roughness": 0.32,
+   "metalness": 0.8,
+   "glow": false
+  },
+  {
+   "name": "gun.polymer",
+   "color": [
+    0.0242,
+    0.0307,
+    0.0356
+   ],
+   "roughness": 0.56,
+   "metalness": 0.0,
+   "glow": false
+  },
+  {
+   "name": "gun.rubber",
+   "color": [
+    0.0075,
+    0.0091,
+    0.0103
+   ],
+   "roughness": 0.88,
+   "metalness": 0.0,
+   "glow": false
+  },
+  {
+   "name": "gun.alloy",
+   "color": [
+    0.0723,
+    0.0931,
+    0.107
+   ],
+   "roughness": 0.42,
+   "metalness": 0.45,
+   "glow": false
+  },
+  {
+   "name": "gun.dark",
+   "color": [
+    0.0021,
+    0.0027,
+    0.003
+   ],
+   "roughness": 0.9,
+   "metalness": 0.0,
+   "glow": false
+  },
+  {
+   "name": "gun.amber",
+   "color": [
+    0.6514,
+    0.3231,
+    0.1195
+   ],
+   "roughness": 0.55,
+   "metalness": 0.0,
+   "glow": false
+  },
+  {
+   "name": "gun.brass",
+   "color": [
+    0.4342,
+    0.2542,
+    0.0685
+   ],
+   "roughness": 0.32,
+   "metalness": 0.95,
+   "glow": false
+  },
+  {
+   "name": "hand.strap",
+   "color": [
+    0.007,
+    0.008,
+    0.0091
+   ],
+   "roughness": 0.74,
+   "metalness": 0.0,
+   "glow": false
+  },
+  {
+   "name": "hand.fabric",
+   "color": [
+    0.0168,
+    0.0203,
+    0.0232
+   ],
+   "roughness": 0.86,
+   "metalness": 0.0,
+   "glow": false
+  },
+  {
+   "name": "hand.leather",
+   "color": [
+    0.0273,
+    0.0242,
+    0.0212
+   ],
+   "roughness": 0.62,
+   "metalness": 0.0,
+   "glow": false
+  },
+  {
+   "name": "hand.shell",
+   "color": [
+    0.0331,
+    0.0409,
+    0.0467
+   ],
+   "roughness": 0.46,
+   "metalness": 0.05,
+   "glow": false
+  },
+  {
+   "name": "hand.piping",
+   "color": [
+    0.0497,
+    0.3325,
+    0.1384
+   ],
+   "roughness": 0.6,
+   "metalness": 0.0,
+   "glow": false
+  },
+  {
+   "name": "hand.sleeve",
+   "color": [
+    0.0482,
+    0.0612,
+    0.0578
+   ],
+   "roughness": 0.9,
+   "metalness": 0.0,
+   "glow": false
+  }
+ ],
+ "meshes": [
+  {
+   "name": "PB-01",
+   "vertices": 875,
+   "indices": 2772,
+   "min": [
+    -0.032,
+    -0.190385,
+    -0.355
+   ],
+   "grid": 4e-05,
+   "offset": 0
+  },
+  {
+   "name": "AR-04",
+   "vertices": 3661,
+   "indices": 10158,
+   "min": [
+    -0.063624,
+    -0.221,
+    -0.65
+   ],
+   "grid": 4e-05,
+   "offset": 19544
+  },
+  {
+   "name": "SG-08",
+   "vertices": 2079,
+   "indices": 5616,
+   "min": [
+    -0.057344,
+    -0.13206,
+    -0.562
+   ],
+   "grid": 4e-05,
+   "offset": 98436
+  },
+  {
+   "name": "glove.right",
+   "vertices": 1863,
+   "indices": 6816,
+   "min": [
+    -0.046823,
+    -0.490204,
+    -0.086129
+   ],
+   "grid": 4e-05,
+   "offset": 142932
+  },
+  {
+   "name": "glove.fore",
+   "vertices": 1937,
+   "indices": 6822,
+   "min": [
+    -0.313909,
+    -0.420958,
+    -0.049262
+   ],
+   "grid": 4e-05,
+   "offset": 186372
+  },
+  {
+   "name": "glove.pump",
+   "vertices": 1879,
+   "indices": 6810,
+   "min": [
+    -0.120225,
+    -0.668389,
+    -0.059516
+   ],
+   "grid": 4e-05,
+   "offset": 231008
+  },
+  {
+   "name": "glove.pistol",
+   "vertices": 1851,
+   "indices": 6810,
+   "min": [
+    -0.298393,
+    -0.506649,
+    -0.072408
+   ],
+   "grid": 4e-05,
+   "offset": 274692
+  }
+ ]
+}
