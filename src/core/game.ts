@@ -37,6 +37,7 @@ import {
   type BootProbes,
 } from './boot';
 import { FIXED_DT, FixedStepLoop, FramePacer } from './loop';
+import { zoomLookScale } from './optics';
 import { enterLandscape, leaveLandscape } from './landscape';
 import { ScreenWake } from './wake-lock';
 import { loadSettings, resetSettings, saveSettings, type Settings } from './settings';
@@ -994,6 +995,8 @@ export class GameApp {
         this.renderTutorialNow();
       },
       getWeapon: () => this.engine?.state.weapon ?? WEAPON.sidearm,
+      canFire: () => !this.engine || (this.engine.state.at(H.fireCooldown) <= 0 && !this.engine.state.reloading),
+      lookScale: () => (this.engine ? zoomLookScale(this.engine.state.ads) : 1),
       unlockedWeapons: () => this.unlockedWeapons(),
     };
   }
