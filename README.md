@@ -5,7 +5,7 @@ Las personas que siguen en criopreservación dependen de ti.
 
 **[Jugar en el navegador](https://sebitabravo.github.io/breach-protocol/)** · [Ejecutar en local](#cómo-ejecutarlo) · [Rendimiento](docs/PERFORMANCE_REPORT.md)
 
-FPS para un jugador. Three.js y WebGL 2 dibujan el escenario, el HUD usa HTML y CSS y la simulación
+FPS para un jugador. Astro genera la página, Three.js y WebGL 2 dibujan el escenario, el HUD usa HTML y CSS y la simulación
 en Rust y WebAssembly avanza a **60 pasos por segundo**. La partida local funciona sin clasificación.
 
 ![Vista de la arena con el HUD, el primer terminal señalado y la PB-01 en primer plano](docs/captures/sector-01-gameplay.webp)
@@ -38,7 +38,7 @@ Los robots, las armas y los racks se modelan con [scripts de Blender](art/blende
 
 ## Cómo ejecutarlo
 
-Con Bun **1.4.4** y Rust instalado mediante `rustup`:
+Con Bun **1.4.4**, Node **24** y Rust instalado mediante `rustup`:
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -47,7 +47,7 @@ bun run build:wasm
 bun run dev
 ```
 
-Abre la URL de Vite y elige **Jugar**, o **Cómo jugar → práctica**. En teléfono se juega en horizontal. En escritorio: `WASD`, ratón, clic para disparar, `E` para interactuar y `Esc` para pausar. La partida local no necesita el servicio de clasificación. Para generar `dist/`, usa `bun run build`.
+Abre la URL que imprime Astro y elige **Jugar**, o **Cómo jugar → práctica**. En teléfono se juega en horizontal. En escritorio: `WASD`, ratón, clic para disparar, `E` para interactuar y `Esc` para pausar. La partida local no necesita el servicio de clasificación. Para generar `dist/`, usa `bun run build`.
 
 ```sh
 bunx playwright install chromium

@@ -1,0 +1,27 @@
+---
+import { t } from '../../i18n/runtime';
+---
+<section id="screen-briefing" class="screen screen--page" aria-label={t('brief.aria')} data-i18n-aria="brief.aria">
+  <div class="page">
+    <header class="page__head">
+      <p class="eyebrow" id="brief-eyebrow"></p>
+      <h2 id="brief-title"></h2>
+      <p id="brief-narrative" class="brief__narrative"></p>
+    </header>
+    <div class="brief-grid">
+      <section class="panel brief__block">
+        <h3 class="panel__label" data-i18n="brief.objectives">{t('brief.objectives')}</h3>
+        <ul class="checklist" id="brief-objectives"></ul>
+      </section>
+      <section class="panel brief__block">
+        <h3 class="panel__label" data-i18n="brief.rewards">{t('brief.rewards')}</h3>
+        <ul class="checklist" id="brief-rewards"></ul>
+        <p class="brief__unlock"><span class="eyebrow" data-i18n="brief.unlocks">{t('brief.unlocks')}</span> <b id="brief-unlock"></b></p>
+      </section>
+    </div>
+    <footer class="page__foot">
+      <button class="btn btn--ghost" data-goto="sectors" data-i18n="brief.back">{t('brief.back')}</button>
+      <button class="btn btn--primary" data-action="start-mission" data-i18n="brief.start">{t('brief.start')}</button>
+    </footer>
+  </div>
+</section>

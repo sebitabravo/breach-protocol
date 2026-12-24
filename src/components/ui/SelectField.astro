@@ -1,0 +1,18 @@
+---
+import type { CatalogKey } from '../../i18n/catalog';
+import { t } from '../../i18n/runtime';
+
+interface Props {
+  id: string;
+  label: CatalogKey;
+  options: readonly (readonly [value: string, label: CatalogKey])[];
+}
+
+const { id, label, options } = Astro.props;
+---
+<label class="field" for={id}>
+  <span class="field__label" data-i18n={label}>{t(label)}</span>
+  <select id={id} class="select">
+    {options.map(([value, text]) => <option value={value} data-i18n={text}>{t(text)}</option>)}
+  </select>
+</label>

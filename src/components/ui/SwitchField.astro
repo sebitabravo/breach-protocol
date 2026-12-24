@@ -1,0 +1,16 @@
+---
+import type { CatalogKey } from '../../i18n/catalog';
+import { t } from '../../i18n/runtime';
+
+interface Props {
+  id: string;
+  label: CatalogKey;
+  checked?: boolean;
+}
+
+const { id, label, checked = false } = Astro.props;
+---
+<label class="field field--row" for={id}>
+  <span class="field__label" data-i18n={label}>{t(label)}</span>
+  <input id={id} class="switch" role="switch" type="checkbox" checked={checked} />
+</label>

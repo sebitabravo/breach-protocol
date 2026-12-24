@@ -1,9 +1,3 @@
-import './styles/base.css';
-import './styles/menus.css';
-import './styles/hud.css';
-import './styles/touch.css';
-import './styles/eng.css';
-
 import { AudioManager } from './audio/audio';
 import type { GameApp } from './core/game';
 import { BootView } from './ui/boot-view';

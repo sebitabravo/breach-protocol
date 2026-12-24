@@ -1,0 +1,18 @@
+---
+import { t } from '../../i18n/runtime';
+---
+<!-- `data-boot` distingue la variante genérica de la dedicada a un navegador sin
+     soporte: la segunda nombra lo que falta y el piso de versiones, y esconde
+     Reintentar porque recargar no puede crear una capability que no existe. -->
+<section id="screen-fallback" class="screen screen--fallback" aria-label={t('fallback.aria')} data-boot="error" data-i18n-aria="fallback.aria">
+  <div class="boot">
+    <h2 class="fallback__title" id="fallback-title" data-i18n="fallback.errorTitle">{t('fallback.errorTitle')}</h2>
+    <p id="fallback-detail" class="boot__tagline"></p>
+    <ul class="boot__checks" id="fallback-missing" hidden></ul>
+    <p class="boot__floor mono-dim" id="fallback-floor" hidden></p>
+    <div class="hero__actions">
+      <button class="btn btn--primary" id="fallback-retry" data-action="retry" data-i18n="fallback.retry">{t('fallback.retry')}</button>
+      <a class="btn btn--ghost" href="https://sebita.dev" target="_blank" rel="noreferrer noopener" data-i18n="fallback.toSebita">{t('fallback.toSebita')}</a>
+    </div>
+  </div>
+</section>

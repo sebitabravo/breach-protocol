@@ -1,0 +1,115 @@
+---
+import RangeField from '../ui/RangeField.astro';
+import SelectField from '../ui/SelectField.astro';
+import SwitchField from '../ui/SwitchField.astro';
+import { GFX_EFFECTS, GFX_KEYS } from '../../core/settings';
+import { t } from '../../i18n/runtime';
+
+// Los ids salen de GFX_EFFECTS, igual que en ui/settings-form.ts: agregar un efecto no toca este archivo.
+const gfxFields = GFX_KEYS.map((key, i) => ({
+  id: `set-gfx-${GFX_EFFECTS[i]}`,
+  label: `pause.${key}` as const,
+}));
+const gfxStates = [['auto', 'pause.optionAuto'], ['on', 'pause.optionOn'], ['off', 'pause.optionOff']] as const;
+---
+<section id="screen-pause" class="screen screen--overlay" role="dialog" aria-modal="true" aria-label={t('pause.aria')} data-i18n-aria="pause.aria">
+  <div class="sheet sheet--pause">
+    <header class="sheet__head">
+      <h2 data-i18n="pause.title">{t('pause.title')}</h2>
+      <p id="pause-sub"></p>
+    </header>
+    <div class="pause">
+      <nav class="tabs" role="tablist" aria-label={t('pause.tabsAria')} data-i18n-aria="pause.tabsAria">
+        <button class="tab is-active" role="tab" aria-selected="true" tabindex="0" data-tab="game" data-i18n="pause.tabGame">{t('pause.tabGame')}</button>
+        <button class="tab" role="tab" aria-selected="false" tabindex="-1" data-tab="controls" data-i18n="pause.tabControls">{t('pause.tabControls')}</button>
+        <button class="tab" role="tab" aria-selected="false" tabindex="-1" data-tab="graphics" data-i18n="pause.tabGraphics">{t('pause.tabGraphics')}</button>
+        <button class="tab" role="tab" aria-selected="false" tabindex="-1" data-tab="audio" data-i18n="pause.tabAudio">{t('pause.tabAudio')}</button>
+        <button class="tab" role="tab" aria-selected="false" tabindex="-1" data-tab="access" data-i18n="pause.tabAccess">{t('pause.tabAccess')}</button>
+      </nav>
+      <div class="pause__panes">
+        <div class="pane is-active" data-pane="game">
+          <button class="btn btn--primary btn--block" data-action="resume" data-autofocus data-i18n="pause.resume">{t('pause.resume')}</button>
+          <button class="btn btn--ghost btn--block" data-action="restart" data-i18n="pause.restart">{t('pause.restart')}</button>
+          <button class="btn btn--ghost btn--block" data-action="tutorial-replay" data-i18n="pause.tutorialReplay">{t('pause.tutorialReplay')}</button>
+          <button class="btn btn--ghost btn--block" data-action="menu" data-i18n="pause.quit">{t('pause.quit')}</button>
+        </div>
+        <div class="pane" data-pane="controls">
+          <dl class="keys">
+            <div><dt class="keybind-row"><button type="button" class="keybind" data-bind="forward">W</button><button type="button" class="keybind" data-bind="left">A</button><button type="button" class="keybind" data-bind="back">S</button><button type="button" class="keybind" data-bind="right">D</button></dt><dd data-i18n="pause.actionMove">{t('pause.actionMove')}</dd></div>
+            <div><dt data-i18n="pause.keysMouse">{t('pause.keysMouse')}</dt><dd data-i18n="pause.actionAim">{t('pause.actionAim')}</dd></div>
+            <div><dt data-i18n="pause.keysClickL">{t('pause.keysClickL')}</dt><dd data-i18n="pause.actionShoot">{t('pause.actionShoot')}</dd></div>
+            <div><dt data-i18n="pause.keysClickR">{t('pause.keysClickR')}</dt><dd data-i18n="pause.actionAimHold">{t('pause.actionAimHold')}</dd></div>
+            <div><dt><button type="button" class="keybind" data-bind="reload">R</button></dt><dd data-i18n="pause.actionReload">{t('pause.actionReload')}</dd></div>
+            <div><dt><button type="button" class="keybind" data-bind="jump">espacio</button></dt><dd data-i18n="pause.actionJump">{t('pause.actionJump')}</dd></div>
+            <div><dt><button type="button" class="keybind" data-bind="run">shift</button></dt><dd data-i18n="pause.actionRun">{t('pause.actionRun')}</dd></div>
+            <div><dt><button type="button" class="keybind" data-bind="interact">E</button></dt><dd data-i18n="pause.actionInteract">{t('pause.actionInteract')}</dd></div>
+            <div><dt class="keybind-row"><button type="button" class="keybind" data-bind="weapon1">1</button><button type="button" class="keybind" data-bind="weapon2">2</button><button type="button" class="keybind" data-bind="weapon3">3</button></dt><dd data-i18n="pause.actionSwitch">{t('pause.actionSwitch')}</dd></div>
+            <div><dt>esc</dt><dd data-i18n="pause.actionPause">{t('pause.actionPause')}</dd></div>
+            <div><dt>F3</dt><dd data-i18n="pause.keysEngineering">{t('pause.keysEngineering')}</dd></div>
+          </dl>
+          <p class="mono-dim" data-i18n="pause.bindHint">{t('pause.bindHint')}</p>
+          <p class="mono-dim" data-i18n="pause.touchNote">{t('pause.touchNote')}</p>
+        </div>
+        <div class="pane" data-pane="graphics">
+          <SelectField
+            id="set-quality"
+            label="pause.quality"
+            options={[
+              ['auto', 'pause.qualityAuto'],
+              ['low', 'pause.qualityLow'],
+              ['medium', 'pause.qualityMedium'],
+              ['high', 'pause.qualityHigh'],
+            ]}
+          />
+          <SelectField
+            id="set-fps"
+            label="pause.frameRate"
+            options={[
+              ['30', 'pause.frameRate30'],
+              ['60', 'pause.frameRate60'],
+              ['120', 'pause.frameRate120'],
+              ['unlimited', 'pause.frameRateUnlimited'],
+            ]}
+          />
+          <p class="mono-dim" data-i18n="pause.frameRateNote">{t('pause.frameRateNote')}</p>
+          <p class="mono-dim" id="gfx-group-label" data-i18n="pause.gfxGroup">{t('pause.gfxGroup')}</p>
+          {gfxFields.map((field) => <SelectField {...field} options={gfxStates} />)}
+          <SwitchField id="set-motion" label="pause.reduceMotion" />
+          <SwitchField id="set-telemetry" label="pause.telemetry" />
+          <p class="mono-dim" id="gfx-detail">—</p>
+        </div>
+        <div class="pane" data-pane="audio">
+          <SwitchField id="set-audio" label="pause.audio" checked />
+          <RangeField id="set-volume" label="pause.volume" min={0} max={1} step={0.05} value={0.7} shown="70%" />
+          <RangeField id="set-sfx" label="pause.sfx" min={0} max={1} step={0.05} value={1} shown="100%" />
+          <RangeField id="set-ui" label="pause.uiLabel" min={0} max={1} step={0.05} value={1} shown="100%" />
+          <p class="mono-dim" data-i18n="pause.audioNote">{t('pause.audioNote')}</p>
+        </div>
+        <div class="pane" data-pane="access">
+          <RangeField id="set-sens" label="pause.sensitivity" min={0.2} max={3} step={0.05} value={1} shown="1.00×" />
+          <SwitchField id="set-invert" label="pause.invertY" />
+          <SwitchField id="set-flashes" label="pause.flashes" />
+          <SwitchField id="set-ads-toggle" label="pause.adsToggle" />
+          <SwitchField id="set-run-toggle" label="pause.runToggle" />
+          <SwitchField id="set-interact-toggle" label="pause.interactToggle" />
+          <SelectField
+            id="set-cvd"
+            label="pause.colorVision"
+            options={[
+              ['off', 'pause.colorVisionOff'],
+              ['redGreen', 'pause.colorVisionRedGreen'],
+              ['blueYellow', 'pause.colorVisionBlueYellow'],
+            ]}
+          />
+          <p class="mono-dim" data-i18n="pause.colorVisionNote">{t('pause.colorVisionNote')}</p>
+          <RangeField id="set-hud" label="pause.hudScale" min={0.8} max={1.4} step={0.05} value={1} shown="100%" />
+          <SwitchField id="set-handed" label="pause.handedLeft" />
+          <SwitchField id="set-autoreload" label="pause.autoReload" checked />
+          <SwitchField id="set-aimassist" label="pause.aimAssist" checked />
+          <button class="btn btn--ghost btn--block" data-goto="calibrate" data-i18n="pause.calibrate">{t('pause.calibrate')}</button>
+          <button class="btn btn--ghost btn--block" data-action="reset-settings" data-i18n="pause.reset">{t('pause.reset')}</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,24 @@
+---
+import { t } from '../../i18n/runtime';
+
+interface Props {
+  index: number;
+  locked?: boolean;
+}
+
+const { index, locked = false } = Astro.props;
+const state = locked ? 'sectors.stateLocked' : 'sectors.stateOpen';
+---
+<article class="sector" data-sector-card={index}>
+  <div class="sector__head">
+    <span class="sector__code"><svg class="sector__icon" viewBox="0 0 24 24" aria-hidden="true"><slot /></svg> SECTOR_0{index + 1}</span>
+    <span class="sector__state" data-state-label={index} data-i18n={state}>{t(state)}</span>
+  </div>
+  <h3 class="sector__title"></h3>
+  <dl class="sector__stats">
+    <div><dt data-i18n="sectors.bestScore">{t('sectors.bestScore')}</dt><dd data-sector-score={index}>—</dd></div>
+    <div><dt data-i18n="sectors.bestTime">{t('sectors.bestTime')}</dt><dd data-sector-time={index}>—</dd></div>
+  </dl>
+  <p class="sector__lock" data-sector-lock={index} hidden></p>
+  <button class="btn btn--primary btn--block" data-action="brief" data-sector={index} data-i18n="sectors.brief">{t('sectors.brief')}</button>
+</article>

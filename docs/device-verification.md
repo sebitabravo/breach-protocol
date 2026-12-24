@@ -23,7 +23,7 @@ En la computadora, con el repo ya construido (`bun install`, `bun run build:wasm
 bun run dev -- --host
 ```
 
-El teléfono en la misma red Wi-Fi. Abre la URL de red que imprime Vite, con la query exacta `/?dev=1`. Ejemplo: `http://192.168.1.20:5173/?dev=1`.
+El teléfono en la misma red Wi-Fi. Abre la URL de red que imprime Astro, con la query exacta `/?dev=1`. Ejemplo: `http://192.168.1.20:5173/?dev=1`.
 
 Toca **Jugar**. Tiene que verse el panel **ENGINEERING MODE**. Si no está, la query no es `dev=1`.
 

@@ -29,7 +29,7 @@ export const BOOT_STALLED_MS = 60_000;
  *  - AbortSignal.timeout: wasm/bridge.ts (fetch del núcleo con corte temporal).
  *  - ResizeObserver: ui/objective-marker.ts, instanciado dentro de boot().
  *  - replaceChildren: ui/campaign-view.ts y ui/board-view.ts, via refreshMenu() en boot().
- *  La sintaxis es2022 (vite.config.ts build.target; campos privados #x en el
+ *  La sintaxis es2022 (astro.config.mjs build.target; campos privados #x en el
  *  output) no es detectable en runtime: la cubre el piso declarado abajo. */
 export const BOOT_REQUIRED_RUNTIME_APIS = [
   'AbortController',

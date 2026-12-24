@@ -1,0 +1,25 @@
+---
+import { t } from '../../i18n/runtime';
+---
+<section id="screen-tutorial-handoff" class="screen screen--overlay screen--tutorial-handoff" aria-labelledby="tut-handoff-title">
+  <div class="sheet sheet--tutorial-handoff">
+    <header class="sheet__head">
+      <p class="eyebrow" data-i18n="handoff.eyebrow">{t('handoff.eyebrow')}</p>
+      <h2 id="tut-handoff-title">TUTORIAL COMPLETADO</h2>
+    </header>
+    <div id="tut-handoff-recap">
+      <ul class="tutorial-recap" role="list" aria-label={t('handoff.recapAria')} data-i18n-aria="handoff.recapAria">
+        <li><span aria-hidden="true">✓</span> <span data-i18n="handoff.recapMove">{t('handoff.recapMove')}</span></li>
+        <li><span aria-hidden="true">✓</span> <span data-i18n="handoff.recapShoot">{t('handoff.recapShoot')}</span></li>
+        <li><span aria-hidden="true">✓</span> <span data-i18n="handoff.recapTerminal">{t('handoff.recapTerminal')}</span></li>
+      </ul>
+      <p class="tutorial-time"><span data-i18n="handoff.timeLabel">{t('handoff.timeLabel')}</span> <time id="tut-handoff-time"></time></p>
+    </div>
+    <p id="tut-handoff-skip-note" hidden data-i18n="handoff.skipNote">{t('handoff.skipNote')}</p>
+    <footer class="sheet__foot tutorial-handoff-actions">
+      <button class="btn btn--primary" data-action="tutorial-start" aria-describedby="tut-handoff-title" data-i18n="handoff.startBtn">{t('handoff.startBtn')}</button>
+      <button class="btn btn--ghost" data-action="tutorial-practice" data-i18n="handoff.practiceBtn">{t('handoff.practiceBtn')}</button>
+      <button class="btn btn--ghost" data-action="menu" data-i18n="handoff.menuBtn">{t('handoff.menuBtn')}</button>
+    </footer>
+  </div>
+</section>

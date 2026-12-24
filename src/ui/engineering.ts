@@ -123,7 +123,7 @@ export class Engineering {
   }
 
   /**
- * Extiende el panel sin tocar index.html ni restylear: los toggles viven en una
+ * Extiende el panel sin tocar index.astro ni restylear: los toggles viven en una
    * fila propia y las cuatro métricas nuevas se agregan a la grilla existente
    * con la misma estructura .eng__metric (12 celdas + 4 = 4 filas de 4).
    */

@@ -1,0 +1,25 @@
+---
+import { t } from '../../i18n/runtime';
+---
+<section id="screen-leaderboard" class="screen screen--page" aria-label={t('leaderboard.aria')} data-i18n-aria="leaderboard.aria">
+  <div class="page">
+    <header class="page__head">
+      <p class="eyebrow" data-i18n="leaderboard.eyebrow">{t('leaderboard.eyebrow')}</p>
+      <h2 data-i18n="leaderboard.title">{t('leaderboard.title')}</h2>
+      <p data-i18n="leaderboard.subtitle">{t('leaderboard.subtitle')}</p>
+    </header>
+    <nav class="board-tabs" role="tablist" aria-label={t('leaderboard.tabsAria')} data-i18n-aria="leaderboard.tabsAria">
+      <button class="tab is-active" role="tab" aria-selected="true" data-board="mission:s01" data-i18n="leaderboard.tabS01">{t('leaderboard.tabS01')}</button>
+      <button class="tab" role="tab" aria-selected="false" data-board="mission:s02" data-i18n="leaderboard.tabS02">{t('leaderboard.tabS02')}</button>
+      <button class="tab" role="tab" aria-selected="false" data-board="mission:s03" data-i18n="leaderboard.tabS03">{t('leaderboard.tabS03')}</button>
+    </nav>
+    <div class="panel board" aria-live="polite">
+      <div class="board__head"><span>#</span><span data-i18n="leaderboard.headOperator">{t('leaderboard.headOperator')}</span><span data-i18n="leaderboard.headScore">{t('leaderboard.headScore')}</span><span data-i18n="leaderboard.headDate">{t('leaderboard.headDate')}</span></div>
+      <ol class="board__rows" id="board-rows"></ol>
+      <p class="board__state" id="board-state" data-i18n="leaderboard.loading">{t('leaderboard.loading')}</p>
+    </div>
+    <footer class="page__foot">
+      <button class="btn btn--ghost" data-goto="menu" data-i18n="leaderboard.back">{t('leaderboard.back')}</button>
+    </footer>
+  </div>
+</section>

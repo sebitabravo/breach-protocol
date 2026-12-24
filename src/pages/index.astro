@@ -1,0 +1,50 @@
+---
+import AboutScreen from '../components/screens/AboutScreen.astro';
+import BootScreen from '../components/screens/BootScreen.astro';
+import BriefingScreen from '../components/screens/BriefingScreen.astro';
+import CalibrateScreen from '../components/screens/CalibrateScreen.astro';
+import EngineeringPanel from '../components/game/EngineeringPanel.astro';
+import FallbackScreen from '../components/screens/FallbackScreen.astro';
+import Hud from '../components/game/Hud.astro';
+import LeaderboardScreen from '../components/screens/LeaderboardScreen.astro';
+import MenuScreen from '../components/screens/MenuScreen.astro';
+import Notices from '../components/game/Notices.astro';
+import ObjectiveMarker from '../components/game/ObjectiveMarker.astro';
+import PauseScreen from '../components/screens/PauseScreen.astro';
+import ResultScreen from '../components/screens/ResultScreen.astro';
+import RotateGate from '../components/game/RotateGate.astro';
+import SectorsScreen from '../components/screens/SectorsScreen.astro';
+import TouchControls from '../components/game/TouchControls.astro';
+import TutorialHandoffScreen from '../components/screens/TutorialHandoffScreen.astro';
+import { t } from '../i18n/runtime';
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+<BaseLayout>
+  <div id="app" data-screen="shell">
+    <canvas id="gl" class="gl" tabindex="-1" aria-label={t('hud.arenaAria')} data-i18n-aria="hud.arenaAria"></canvas>
+    <div class="gl-vignette" aria-hidden="true"></div>
+    <div class="gl-scanlines" aria-hidden="true"></div>
+
+    <BootScreen />
+    <MenuScreen />
+    <SectorsScreen />
+    <BriefingScreen />
+    <CalibrateScreen />
+    <AboutScreen />
+    <LeaderboardScreen />
+    <FallbackScreen />
+    <Hud />
+    <ObjectiveMarker />
+    <TouchControls />
+    <RotateGate />
+    <PauseScreen />
+    <TutorialHandoffScreen />
+    <ResultScreen />
+    <EngineeringPanel />
+    <Notices />
+  </div>
+  <script>
+    import '../ui/menu-shell';
+    import '../main';
+  </script>
+</BaseLayout>

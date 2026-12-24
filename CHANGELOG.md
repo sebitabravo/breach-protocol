@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+- El frontend se construye con Astro 7 y Vite+, con Bun. El juego y el núcleo en Rust no cambian. El build ahora
+  necesita Node 24. [Decisión](docs/adr/0009-astro-and-vite-plus.md).
+- Las opciones de detalle por efecto y el rótulo del minimapa salen en inglés para quien juega en inglés.
 - En teléfono la partida es solo en horizontal. De pie, un aviso pide girar y no corre el tiempo; si se
   gira a mitad de partida, se pausa. Los menús siguen funcionando en vertical. El juego se puede instalar
   en la pantalla de inicio y abre a pantalla completa.

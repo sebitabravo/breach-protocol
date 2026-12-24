@@ -5,7 +5,7 @@
  * Cuatro guardias:
  *  1. Paridad de claves entre locales: mismo set de claves, sin valores vacíos
  *     y sin duplicados sin traducir (es === en por accidente).
- *  2. Gate de reintroducción: escanea src/ui/, src/core/game.ts e index.html y
+ *  2. Gate de reintroducción: escanea src/ui/, src/core/game.ts y los .astro, y
  *     falla si encuentra una frase visible codificada a mano, formato de número
  *     o reloj por fuera del runtime de i18n, o un mapa de rótulos por módulo.
  *  3. Persistencia: un locale guardado desconocido cae a español.
@@ -104,10 +104,18 @@ function hardcodedInModules(): string[] {
   return offenders;
 }
 
-/** Nodos de texto de index.html: excluye el contenido marcado con data-i18n*,
- *  el wordmark (marca) y los bloques style/script. */
+/** Página, layout y componentes: un archivo nuevo entra solo al gate. */
+const MARKUP = import.meta.glob<string>('../../src/**/*.astro', { query: '?raw', import: 'default', eager: true });
+
+/** Nodos de texto de los .astro: excluye el contenido marcado con data-i18n*, el
+ *  wordmark (marca), el frontmatter, las expresiones y los bloques style/script. */
 function hardcodedInMarkup(): string[] {
-  const html = read('../../index.html')
+  return Object.entries(MARKUP).flatMap(([file, source]) => hardcodedInSource(file, source));
+}
+
+function hardcodedInSource(file: string, source: string): string[] {
+  const html = source
+    .replace(/^---\n[\s\S]*?\n---\n/, '')
     .replace(/<style[\s\S]*?<\/style>/g, '')
     .replace(/<script[\s\S]*?<\/script>/g, '')
     // El contenido de un nodo traducido declarativamente NO es copy disperso
@@ -117,8 +125,8 @@ function hardcodedInMarkup(): string[] {
   const offenders: string[] = [];
   for (const raw of html.split('\n')) {
     const text = raw.trim();
-    if (!looksLikeSentence(text)) continue;
-    offenders.push(`index.html: "${text}"`);
+    if (!looksLikeSentence(text) || /[{}]/.test(text)) continue;
+    offenders.push(`${file}: "${text}"`);
   }
   return offenders;
 }
@@ -186,7 +194,7 @@ describe('2 · gate de reintroducción de copy disperso', () => {
 
   it('el marcado estático no contiene frases por fuera del catálogo', () => {
     const offenders = hardcodedInMarkup().filter((line) => {
-      const text = line.slice('index.html: "'.length, -1);
+      const text = line.slice(line.indexOf(': "') + 3, -1);
       return !TECHNICAL_MARKUP.has(text);
     });
     expect(offenders).toEqual([]);

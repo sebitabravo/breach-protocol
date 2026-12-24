@@ -11,7 +11,7 @@ interface Manifest {
 
 const root = new URL('../../', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('public/manifest.webmanifest', root), 'utf8')) as Manifest;
-const html = readFileSync(new URL('index.html', root), 'utf8');
+const html = readFileSync(new URL('src/layouts/BaseLayout.astro', root), 'utf8');
 
 /** Ancho y alto del encabezado de un PNG. */
 function pngSize(path: string): string {
@@ -33,7 +33,7 @@ describe('web app manifest', () => {
       expect(src.startsWith('/')).toBe(false);
       expect(pngSize(src), src).toBe(sizes);
     }
-    const touch = /rel="apple-touch-icon" href="%BASE_URL%([^"]+)"/.exec(html)?.[1];
+    const touch = /rel="apple-touch-icon" href=\{`\$\{base\}([^`]+)`\}/.exec(html)?.[1];
     expect(pngSize(touch!)).toBe('180x180');
   });
 

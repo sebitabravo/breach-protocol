@@ -76,8 +76,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    // Regenera dist/ antes de servirlo, incluso si ya existe.
-    command: `bun run build:wasm && bunx vite build && bunx vite preview --port ${port} --strictPort`,
+    // Regenera dist/ antes de servirlo, incluso si ya existe. `--ignore-lock`: Astro admite un solo preview por
+    // proyecto y, si otro sigue abierto, termina sin servir nada.
+    command: `bun run build:wasm && bunx vp exec astro build && bunx vp exec astro preview --port ${port} --ignore-lock`,
     url: `http://localhost:${port}`,
     reuseExistingServer: false,
     timeout: 180_000,
