@@ -1,7 +1,7 @@
 // Uso: bun scripts/measure-frames.mjs [--label before] [--presets low,medium,high] [--seconds 20]
 //        [--viewport 1600x900 | --mobile | --low-end] [--dsf 2] [--soak 0] [--headless]
-// --mobile: 390x844 y 844x390, DPR 3 salvo --dsf, táctil y CPU 4× solo durante la muestra.
-// --low-end: los mismos viewports y DPR, táctil, con CPU 6× solo durante la muestra.
+// --mobile: 844x390, DPR 3 salvo --dsf, táctil y CPU 4× solo durante la muestra. En vertical no hay partida.
+// --low-end: el mismo viewport y DPR, táctil, con CPU 6× solo durante la muestra.
 //            Perfil emulado; no mide un teléfono.
 //
 // Mide el costo real de un frame por preset con una partida guionada de práctica (semilla fija,
@@ -28,13 +28,12 @@ const soakSeconds = Number(arg('soak', 0));
 const mobile = arg('mobile', false) === true;
 const lowEnd = arg('low-end', false) === true;
 if (mobile && lowEnd) throw new Error('--mobile y --low-end son perfiles distintos; no combinarlos.');
-if (mobile && arg('viewport', false)) throw new Error('--mobile ya fija ambos viewports; no combinar con --viewport.');
-if (lowEnd && arg('viewport', false)) throw new Error('--low-end ya fija ambos viewports; no combinar con --viewport.');
+if (mobile && arg('viewport', false)) throw new Error('--mobile ya fija el viewport; no combinar con --viewport.');
+if (lowEnd && arg('viewport', false)) throw new Error('--low-end ya fija el viewport; no combinar con --viewport.');
 const emulated = mobile || lowEnd;
 const [width, height] = String(arg('viewport', '1600x900')).split('x').map(Number);
 const deviceScaleFactor = Number(arg('dsf', emulated ? 3 : 2));
 const touchViewports = [
-  { suffix: 'portrait', viewport: { width: 390, height: 844 } },
   { suffix: 'landscape', viewport: { width: 844, height: 390 } },
 ];
 const profiles = emulated

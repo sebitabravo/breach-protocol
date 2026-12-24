@@ -205,7 +205,11 @@ export const ES = {
   'hud.buffRegen': 'regenerando',
   'hud.weaponsAria': 'Armas',
   'hud.pauseAria': 'Pausa',
-  'hud.rotateHint': 'Gira el teléfono para jugar mejor',
+
+  // ------------------------------------------------------------ gate (partida en vertical)
+  'gate.title': 'Gira el teléfono',
+  'gate.body': 'Las partidas se juegan en horizontal.',
+  'gate.menu': 'Volver al menú',
 
   // ------------------------------------------------------------ objective marker
   'objective.terminalFmt': 'Terminal {n}',
@@ -618,7 +622,11 @@ export const EN: Catalog = {
   'hud.buffRegen': 'regenerating',
   'hud.weaponsAria': 'Weapons',
   'hud.pauseAria': 'Pause',
-  'hud.rotateHint': 'Rotate your phone for a better playing experience',
+
+  // ------------------------------------------------------------ gate (match in portrait)
+  'gate.title': 'Rotate your phone',
+  'gate.body': 'Matches are played in landscape.',
+  'gate.menu': 'Back to menu',
 
   'objective.terminalFmt': 'Terminal {n}',
   'objective.holdTouch': 'hold Ⓔ',

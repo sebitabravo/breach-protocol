@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { SHOT_DIR, screenIs, seedStorage } from './support';
+import { SHOT_DIR, screenIs, seedStorage, turnSideways } from './support';
 import { CATALOG } from '../../src/i18n/catalog';
 import { H, PHASE } from '../../src/wasm/protocol';
 
@@ -8,21 +8,24 @@ const LANDSCAPE = [
   { width: 844, height: 390 },
   { width: 667, height: 375 },
 ];
-/** Por debajo de esta altura en vertical el HUD no entra sin pisarse (límite conocido, ver docs/GAME_AUDIT.md). */
-const HUD_MIN_PORTRAIT_HEIGHT = 640;
-const TABLET = { width: 1024, height: 768 };
-const PORTRAIT = [
-  { width: 390, height: 844 },
-  { width: 360, height: 640 },
-  { width: 320, height: 568 },
+/** Una tableta se juega en las dos posturas. */
+const TABLETS = [
+  { width: 1024, height: 768 },
+  { width: 768, height: 1024 },
+];
+/** Los teléfonos chicos de costado: el perfil iPhone abre el menú en vertical y gira para jugar. */
+const SMALL_LANDSCAPE = [
+  { width: 844, height: 390 },
+  { width: 640, height: 360 },
+  { width: 568, height: 320 },
 ];
 
-/** Los dos flujos donde la línea de objetivo tiene el canal más angosto: paisaje
- * de teléfono angosto (banda centrada entre sector y estadísticas) y vertical
- * pequeño (panel de extracción encima). Ambos con la fase de extracción activa. */
+/** Los dos flujos donde la línea de objetivo tiene el canal más angosto: la banda
+ * centrada entre sector y estadísticas en teléfonos angostos de costado. Ambos con
+ * la fase de extracción activa. */
 const EXTRACTION_SIZES = [
   { width: 667, height: 375 },
-  { width: 320, height: 640 },
+  { width: 640, height: 320 },
 ];
 
 interface Box {
@@ -41,6 +44,7 @@ async function startPlaying(page: Page): Promise<void> {
   await screenIs(page, 'about');
   await page.locator('#screen-about [data-action="practice"]').tap();
   await screenIs(page, 'playing');
+  await turnSideways(page);
   await expect(page.locator('#app')).toHaveClass(/is-touch/);
 }
 
@@ -63,7 +67,7 @@ function overlaps(a: Box, b: Box): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-const viewports = (project: string) => (project === 'mobile-landscape' ? LANDSCAPE : PORTRAIT);
+const viewports = (project: string) => (project === 'mobile-landscape' ? LANDSCAPE : SMALL_LANDSCAPE);
 
 test.describe('touch layout', () => {
   test('controls never overlap, fit the screen and keep a 44px target', async ({ page }, info) => {
@@ -107,17 +111,6 @@ test.describe('touch layout', () => {
       }
     }
   });
-});
-
-test('portrait phones get a non-blocking rotate hint', async ({ page }, info) => {
-  // mobile-portrait (Chromium) y safari-mobile (WebKit) son iPhone 13 vertical.
-  test.skip(info.project.name !== 'mobile-portrait' && info.project.name !== 'safari-mobile', 'portrait only');
-  await startPlaying(page);
-  const hint = page.locator('#rotate-hint');
-  await expect(hint).toBeVisible();
-  expect(await hint.evaluate((node) => getComputedStyle(node).pointerEvents)).toBe('none');
-  await page.setViewportSize({ width: 844, height: 390 });
-  await expect(hint).toBeHidden();
 });
 
 test('touch targets in the pause menu are at least 44px', async ({ page }) => {
@@ -198,11 +191,11 @@ async function expectNoHudOverlap(page: Page, label: string, requireScore = true
 }
 const report: string[] = [];
 
-/** Los cinco tamaños del encargo S8 («no sobrecargues el HUD»): dos verticales
- *  pequeñas, dos apaisadas y dos de escritorio. El escrito del owner pide
- *  comprobar los cinco en cada project móvil táctil. */
+/** Los cinco tamaños del encargo S8 («no sobrecargues el HUD»): tres teléfonos de
+ *  costado y dos de escritorio. El escrito del owner pide comprobar los cinco en
+ *  cada project móvil táctil. */
 const RESET_SIZES = [
-  { width: 320, height: 640 },
+  { width: 640, height: 320 },
   { width: 667, height: 375 },
   { width: 844, height: 390 },
   { width: 1280, height: 800 },
@@ -224,6 +217,7 @@ test('one fact per box: the HUD states terminal progress once, the score lives o
     await screenIs(page, 'about');
     await page.locator('#screen-about [data-action="practice"]').tap();
     await screenIs(page, 'playing');
+    await turnSideways(page);
     for (const size of RESET_SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
@@ -303,7 +297,7 @@ test('one fact per box: the HUD states terminal progress once, the score lives o
         expect(rect.y + rect.h, `${label}: línea dentro del viewport`).toBeLessThanOrEqual(size.height);
       }
       await expectNoHudOverlap(page, label);
-      if (size.width === 320 || size.width === 667) {
+      if (size.width === 640 || size.width === 667) {
         await page.screenshot({ path: `${SHOT_DIR}/objective-card-${locale}-${size.width}x${size.height}.png` });
       }
     }
@@ -408,6 +402,7 @@ test('the extraction objective of the HUD fits between the sector and stats bloc
     await screenIs(page, 'about');
     await page.locator('#screen-about [data-action="practice"]').tap();
     await screenIs(page, 'playing');
+    await turnSideways(page);
     for (const size of EXTRACTION_SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
@@ -460,7 +455,7 @@ test('HUD blocks do not overlap each other at any phone size or on a tablet', as
     game.hud.pushFeed('oleada 1');
     game.hud.pushFeed('scout eliminado', 'good');
   });
-  const sizes = info.project.name === 'mobile-landscape' ? [...LANDSCAPE, TABLET] : PORTRAIT.filter((size) => size.height >= HUD_MIN_PORTRAIT_HEIGHT);
+  const sizes = [...viewports(info.project.name), ...TABLETS];
   for (const size of sizes) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
@@ -480,8 +475,9 @@ test('with the tutorial visible the HUD blocks still do not overlap', async ({ p
   await screenIs(page, 'about');
   await page.locator('#screen-about [data-action="tutorial-replay"]').tap();
   await screenIs(page, 'playing');
+  await turnSideways(page);
   await expect(page.locator('#tutorial')).toBeVisible();
-  const sizes = info.project.name === 'mobile-landscape' ? [...LANDSCAPE, TABLET] : PORTRAIT.filter((size) => size.height >= HUD_MIN_PORTRAIT_HEIGHT);
+  const sizes = [...viewports(info.project.name), ...TABLETS];
   for (const size of sizes) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);

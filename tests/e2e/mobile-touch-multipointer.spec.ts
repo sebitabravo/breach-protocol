@@ -25,7 +25,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import type { Engine } from '../../src/wasm/bridge';
-import { seedStorage, screenIs, visibleBox } from './support';
+import { seedStorage, screenIs, turnSideways, visibleBox } from './support';
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'Playwright WebKit cannot inject two simultaneous touches or touchCancel; CDP Input.dispatchTouchEvent is Chromium-only and WebKit only exposes Input.dispatchTapEvent. See docs/QA_TEST_PLAN.md.');
 
@@ -35,6 +35,7 @@ async function startOverflow(page: Page): Promise<void> {
   await screenIs(page, 'menu');
   await page.evaluate(() => window.__BREACH__!.startMatch('overflow', 0));
   await screenIs(page, 'playing');
+  await turnSideways(page);
 }
 
 test('two simultaneous touch pointers drive move + fire; lifting either pointer leaves no stuck state', async ({ page }) => {

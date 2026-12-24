@@ -1,0 +1,37 @@
+{
+  "name": "SEBITA: BREACH PROTOCOL",
+  "short_name": "BREACH",
+  "lang": "es",
+  "description": "FPS de supervisión en la web. Rust + WebAssembly + Three.js.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "orientation": "landscape",
+  "background_color": "#080f14",
+  "theme_color": "#080f14",
+  "categories": [
+    "games"
+  ],
+  "icons": [
+    {
+      "src": "app-icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "app-icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "app-icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

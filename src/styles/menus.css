@@ -1,9 +1,15 @@
 /* ============================ boot ============================ */
-.screen--boot {
+.screen--boot,
+.screen--fallback {
   align-items: center;
   justify-content: center;
   text-align: left;
-  padding: var(--dist-3);
+  padding: calc(var(--dist-3) + var(--safe-t)) calc(var(--dist-3) + var(--safe-r))
+    calc(var(--dist-3) + var(--safe-b)) calc(var(--dist-3) + var(--safe-l));
+}
+
+.screen--fallback .boot {
+  overflow-wrap: anywhere;
 }
 
 .boot {
@@ -1267,7 +1273,7 @@
   border-bottom: 1px solid var(--border-soft);
 }
 
-.tutorial-recap li span {
+.tutorial-recap li span[aria-hidden] {
   display: grid;
   place-items: center;
   width: 24px;
@@ -1311,6 +1317,41 @@
 @media (max-width: 480px) {
   .tutorial-handoff-actions {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Teléfono de costado: resumen a la izquierda y acciones a la derecha, sin desplazar. */
+@media (max-height: 460px) {
+  .sheet--tutorial-handoff {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: start;
+    column-gap: var(--dist-3);
+    width: min(720px, 100%);
+    padding: var(--dist-2);
+  }
+
+  .sheet--tutorial-handoff .sheet__head {
+    grid-column: 1 / -1;
+    margin-bottom: var(--dist);
+  }
+
+  .sheet--tutorial-handoff .sheet__head .eyebrow {
+    margin-bottom: 0;
+  }
+
+  .sheet--tutorial-handoff .sheet__foot {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .tutorial-recap li,
+  .tutorial-time {
+    min-height: 36px;
+    padding: 4px var(--dist);
   }
 }
 

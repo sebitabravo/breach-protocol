@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { VIEWPORTS, mockApi, openHowToPlay, screenIs, seedStorage, shot, startPractice, visibleBox, type Viewport } from './support';
+import { VIEWPORTS, mockApi, openHowToPlay, screenIs, seedStorage, shot, startPractice, turnSideways, visibleBox, type Viewport } from './support';
 
 const PROGRESS_CLEARED = {
   sectors: [
@@ -67,6 +67,7 @@ async function startMissionFromMenu(page: Page, viewport: Viewport): Promise<voi
   await shot(page, viewport, '01-menu');
   await page.locator('#screen-menu [data-action="play"]').click();
   await screenIs(page, 'playing');
+  await turnSideways(page);
   await shot(page, viewport, '02-playing');
   await expect(page.locator('#hud')).toBeVisible();
 }
@@ -100,6 +101,8 @@ for (const viewport of VIEWPORTS) {
       const ended = await page.evaluate(() => window.__BREACH__?.debugRunToEnd() ?? false);
       expect(ended, 'la partida de misión debe terminar con entrada neutra').toBe(true);
       await screenIs(page, 'result');
+      // Los resultados y los menús se siguen viendo en la postura original.
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await expect(page.locator('#result-next')).toBeHidden();
       await expect(page.locator('#result-board')).toHaveAttribute('data-state', 'ineligible');
       await shot(page, viewport, '06-result-mission-loss');
@@ -115,8 +118,10 @@ for (const viewport of VIEWPORTS) {
       // La clasificación queda desacoplada del bucle: entrada explícita desde resultados.
       await page.locator('#screen-menu [data-action="play"]').click();
       await screenIs(page, 'playing');
+      await turnSideways(page);
       await page.evaluate(() => window.__BREACH__?.debugRunToEnd());
       await screenIs(page, 'result');
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.locator('#screen-result [data-goto="leaderboard"]').click();
       await screenIs(page, 'leaderboard');
       await expect(page.locator('#board-rows .board__row').first()).toBeVisible();
@@ -147,8 +152,10 @@ for (const viewport of VIEWPORTS) {
       // P4: Overflow queda oculto del menú (código intacto); el e2e lo alcanza por el handle.
       await page.evaluate(() => window.__BREACH__!.startMatch('overflow', 0));
       await screenIs(page, 'playing');
+      await turnSideways(page);
       await page.evaluate(() => window.__BREACH__?.debugRunToEnd());
       await screenIs(page, 'result');
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await expect(page.locator('#result-board')).toHaveAttribute('data-state', 'idle');
       await page.locator('#board-name').fill('SEBITA');
       await page.locator('#board-send').click();
@@ -182,6 +189,7 @@ for (const viewport of VIEWPORTS) {
       await shot(page, viewport, '11-how-to-play');
       await page.locator('#screen-about [data-action="tutorial-replay"]').click();
       await screenIs(page, 'playing');
+      await turnSideways(page);
       const hud = page.locator('#hud');
       await expect(hud).toBeVisible();
       await expect(page.locator('#tutorial')).toBeVisible();

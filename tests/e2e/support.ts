@@ -62,12 +62,20 @@ export async function screenIs(page: Page, screen: string): Promise<void> {
   await expect(page.locator('#app')).toHaveAttribute('data-screen', screen, { timeout: 30_000 });
 }
 
+/** En teléfono las partidas son solo en horizontal: si está de pie lo gira, y espera a que el aviso se vaya. */
+export async function turnSideways(page: Page): Promise<void> {
+  const size = page.viewportSize();
+  if (size && size.height > size.width) await page.setViewportSize({ width: size.height, height: size.width });
+  await expect(page.locator('#rotate-gate')).toBeHidden();
+}
+
 /** Primera visita: el menú es la pantalla de aterrizaje (sin gate de calibración, P4). */
 export async function playFromLanding(page: Page): Promise<void> {
   const app = page.locator('#app');
   await expect(app).toHaveAttribute('data-screen', 'menu', { timeout: 30_000 });
   await page.locator('#screen-menu [data-action="play"]').click();
   await screenIs(page, 'playing');
+  await turnSideways(page);
 }
 
 /** "Cómo jugar" aloja el tutorial y la práctica (P4): abre esa página desde el menú. */
@@ -82,6 +90,7 @@ export async function startPractice(page: Page): Promise<void> {
   await openHowToPlay(page);
   await page.locator('#screen-about [data-action="practice"]').click();
   await screenIs(page, 'playing');
+  await turnSideways(page);
 }
 
 /** Tamaño visible de un elemento; cero si no se ve (oculto, sin layout o fuera de pantalla). */

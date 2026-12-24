@@ -3,7 +3,7 @@ import { FIXED_DT } from '../../src/core/loop';
 import { EVT, I, INPUT_LEN } from '../../src/wasm/protocol';
 import type { Engine } from '../../src/wasm/bridge';
 import type { Renderer } from '../../src/render/renderer';
-import { SHOT_DIR, mockApi, openHowToPlay, screenIs, seedStorage, visibleBox } from './support';
+import { SHOT_DIR, mockApi, openHowToPlay, screenIs, seedStorage, turnSideways, visibleBox } from './support';
 
 async function startTutorial(page: Page): Promise<void> {
   await seedStorage(page, { tutorialSeen: false });
@@ -11,6 +11,7 @@ async function startTutorial(page: Page): Promise<void> {
   await openHowToPlay(page);
   await page.locator('#screen-about [data-action="tutorial-replay"]').tap();
   await screenIs(page, 'playing');
+  await turnSideways(page);
   await expect(page.locator('#tutorial')).toBeVisible();
 }
 
@@ -102,28 +103,28 @@ test('continue returns focus to the canvas and KeyW moves the simulated player',
   }
 });
 
-test.describe('portrait review captures', () => {
-  test.use({ isMobile: true, viewport: { width: 320, height: 640 } });
+test.describe('small phone review captures', () => {
+  test.use({ isMobile: true, viewport: { width: 640, height: 320 } });
 
-  test('320×640 tutorial steps and completion fit; practice resumes only by choice', async ({ page }) => {
+  test('640×320 tutorial steps and completion fit; practice resumes only by choice', async ({ page }) => {
     const errors = trackBrowserErrors(page);
     await startTutorial(page);
     for (const step of ['1', '2', '3']) {
       await expect(page.locator('#tut-index')).toHaveText(step);
       const panel = (await visibleBox(page, '#tutorial'))!;
       expect(panel.y).toBeGreaterThanOrEqual(0);
-      expect(panel.y + panel.h).toBeLessThanOrEqual(640);
+      expect(panel.y + panel.h).toBeLessThanOrEqual(320);
       const overlaps: string[] = [];
       for (const selector of ['.hud__block--sector', '.hud__block--right', '.hud__minimap', '.hud__objective-track', '.hud__feed', '.crosshair', '.ammo', '.vitals', '.touch__stick', ...['pause', 'ads', 'jump', 'fire', 'interact', 'reload', 'switch'].map((name) => `.tbtn--${name}`)]) {
         const box = await visibleBox(page, selector);
         if (box && panel.x < box.x + box.w && box.x < panel.x + panel.w && panel.y < box.y + box.h && box.y < panel.y + panel.h) overlaps.push(selector);
       }
       expect(overlaps, `tutorial step ${step}`).toEqual([]);
-      if (step === '2') await page.screenshot({ path: `${SHOT_DIR}/review-320x640-tutorial.png` });
+      if (step === '2') await page.screenshot({ path: `${SHOT_DIR}/review-640x320-tutorial.png` });
       await page.keyboard.press('Enter');
     }
     await expectTutorialHandoff(page, 'completed');
-    await expectSheetFits(page, 320, 640);
+    await expectSheetFits(page, 640, 320);
     if (process.env.ART_CAPTURE === '1') await page.screenshot({ path: '/tmp/tut-complete-320.png', animations: 'disabled' });
     const tick = () => page.evaluate(() => (window.__BREACH__ as unknown as { engine: Engine }).engine.state.tick);
     const pausedAt = await tick();
@@ -141,13 +142,13 @@ test.describe('portrait review captures', () => {
     await expect(page.locator('#hud-sector-code')).toHaveText('SIMULADOR');
     await expect(page.locator('#tutorial')).toBeHidden();
     await expect.poll(tick).toBeGreaterThan(pausedAt);
-    console.log(`320×640 tutorial: ${errors.length} console/page errors`);
+    console.log(`640×320 tutorial: ${errors.length} console/page errors`);
     expect(errors).toEqual([]);
   });
 });
 
-test.describe('390×844 completion hand-off', () => {
-  test.use({ isMobile: true, viewport: { width: 390, height: 844 } });
+test.describe('844×390 completion hand-off', () => {
+  test.use({ isMobile: true, viewport: { width: 844, height: 390 } });
 
   test('reduced motion, menu, and explicit replay', async ({ page }) => {
     const errors = trackBrowserErrors(page);
@@ -160,7 +161,7 @@ test.describe('390×844 completion hand-off', () => {
     await screenIs(page, 'playing');
     for (let i = 0; i < 3; i += 1) await page.keyboard.press('Enter');
     const screen = await expectTutorialHandoff(page, 'completed');
-    await expectSheetFits(page, 390, 844);
+    await expectSheetFits(page, 844, 390);
     await expect(screen.locator('.sheet')).toHaveCSS('animation-name', 'none');
     await screen.getByRole('button', { name: 'Volver al menú' }).tap();
     await screenIs(page, 'menu');
@@ -174,7 +175,7 @@ test.describe('390×844 completion hand-off', () => {
     await screenIs(page, 'playing');
     await expect(page.locator('#tut-index')).toHaveText('1');
     await expect(screen).toBeHidden();
-    console.log(`390×844 tutorial: ${errors.length} console/page errors`);
+    console.log(`844×390 tutorial: ${errors.length} console/page errors`);
     expect(errors).toEqual([]);
   });
 });

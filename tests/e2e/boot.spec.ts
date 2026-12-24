@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { seedStorage } from './support';
+import { seedStorage, turnSideways } from './support';
 
 test('the cold shell paints and Jugar queues a match while game JS is still blocked', async ({ page, browserName }) => {
   await seedStorage(page, { tutorialSeen: true });
@@ -66,6 +66,7 @@ test('the cold shell paints and Jugar queues a match while game JS is still bloc
 
     release();
     await expect(app).toHaveAttribute('data-screen', 'playing', { timeout: 30_000 });
+    await turnSideways(page);
     await expect(page.locator('#hud-time')).toHaveText(/^(?!3:00$)\d+:\d{2}$/, { timeout: 30_000 });
     const timing = await page.evaluate(() => Reflect.get(window, 'coldEntryTimings'));
     console.log('[cold-entry]', JSON.stringify(timing));
