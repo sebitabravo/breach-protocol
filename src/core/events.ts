@@ -5,6 +5,7 @@
 import type { SoundName } from '../audio/audio';
 import type { WorldEvent } from '../wasm/bridge';
 import { ENEMY_KIND, EVT, WAVE_START_REASON, WEAPON } from '../wasm/protocol';
+import { t, type CatalogKey } from '../i18n/runtime';
 import { HEADSHOT_DAMAGE } from './constants';
 
 export type FeedKind = 'good' | 'danger' | 'plain';
@@ -21,10 +22,10 @@ export interface EventEffects {
 
 const NO_EFFECTS: EventEffects = { sounds: [], feed: [] };
 
-const ENEMY_LABEL: Record<number, string> = {
-  [ENEMY_KIND.scout]: 'scout',
-  [ENEMY_KIND.sentinel]: 'centinela',
-  [ENEMY_KIND.interceptor]: 'interceptor',
+const ENEMY_DOWN: Record<number, CatalogKey> = {
+  [ENEMY_KIND.scout]: 'feed.scoutDown',
+  [ENEMY_KIND.sentinel]: 'feed.sentinelDown',
+  [ENEMY_KIND.interceptor]: 'feed.interceptorDown',
 };
 
 const SHOT_SOUND: Partial<Record<number, SoundName>> = {
@@ -49,7 +50,7 @@ export function effectsOf(event: WorldEvent): EventEffects {
     case EVT.enemyDied:
       return {
         sounds: ['kill'],
-        feed: [line(`${ENEMY_LABEL[event.d] ?? ENEMY_LABEL[ENEMY_KIND.scout]} eliminado`, 'good')],
+        feed: [line(t(ENEMY_DOWN[event.d] ?? 'feed.scoutDown'), 'good')],
       };
     case EVT.playerDamaged:
       return { sounds: event.a >= 1 ? ['damage'] : [], feed: [] };
@@ -60,30 +61,30 @@ export function effectsOf(event: WorldEvent): EventEffects {
     case EVT.enemyWindup:
       return { sounds: ['windup'], feed: [] };
     case EVT.nodeActivated:
-      return { sounds: ['node'], feed: [line('nodo de red activado', 'good')] };
+      return { sounds: ['node'], feed: [line(t('feed.node'), 'good')] };
     case EVT.waveStart: {
-      const wave = `oleada ${Math.round(event.a)}`;
+      const wave = Math.round(event.a);
       if (event.b === WAVE_START_REASON.accelerated || event.b === WAVE_START_REASON.surge) {
-        const suffix = event.b === WAVE_START_REASON.surge ? 'refuerzos' : 'acelerada';
-        return { sounds: ['wave', 'windup'], feed: [line(`${wave} · ${suffix}`, 'danger')] };
+        const key = event.b === WAVE_START_REASON.surge ? 'feed.waveSurgeFmt' : 'feed.waveAcceleratedFmt';
+        return { sounds: ['wave', 'windup'], feed: [line(t(key, { wave }), 'danger')] };
       }
-      return { sounds: ['wave'], feed: [line(wave)] };
+      return { sounds: ['wave'], feed: [line(t('feed.waveFmt', { wave }))] };
     }
     case EVT.extraction:
-      return { sounds: ['wave'], feed: [line('extracción iniciada · sobreviví', 'danger')] };
+      return { sounds: ['wave'], feed: [line(t('feed.extraction'), 'danger')] };
     case EVT.reloadStart:
       return { sounds: ['reload'], feed: [] };
     case EVT.reloadEnd:
       // b=1 es una recarga completa; b=0 es el cambio de arma, que no suena como recarga.
       return event.b >= 1
-        ? { sounds: ['reloadEnd'], feed: [{ text: 'cargador listo', kind: 'plain' }] }
+        ? { sounds: ['reloadEnd'], feed: [line(t('feed.reloaded'))] }
         : NO_EFFECTS;
     case EVT.emptyMag:
       return { sounds: ['empty'], feed: [] };
     case EVT.win:
-      return { sounds: [], feed: [line('protocolo completado', 'good')] };
+      return { sounds: [], feed: [line(t('feed.won'), 'good')] };
     case EVT.lose:
-      return { sounds: [], feed: [line('conexión perdida', 'danger')] };
+      return { sounds: [], feed: [line(t('feed.lost'), 'danger')] };
     default:
       return NO_EFFECTS;
   }
