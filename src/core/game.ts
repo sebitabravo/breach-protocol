@@ -18,6 +18,7 @@ import { SettingsForm, type SettingsView } from '../ui/settings-form';
 import { byId } from '../ui/dom';
 import { trapModalTab } from '../ui/focus-trap';
 import { LandscapeGate } from '../ui/landscape-gate';
+import { Foley } from '../audio/foley';
 import { recommendedSector, renderBriefing, renderMenu, renderSectorCards } from '../ui/campaign-view';
 import { renderBoardLoading, renderBoardPanel, renderBoardRows, boardLabel, type BoardPanel } from '../ui/board-view';
 import { renderTutorial, renderTutorialHandoff } from '../ui/tutorial-view';
@@ -36,6 +37,7 @@ import {
   type BootCapability,
   type BootProbes,
 } from './boot';
+import { PLAYER } from './constants';
 import { FIXED_DT, FixedStepLoop, FramePacer } from './loop';
 import { zoomLookScale } from './optics';
 import { enterLandscape, leaveLandscape } from './landscape';
@@ -154,6 +156,7 @@ export class GameApp {
   private readonly abort = new AbortController();
   private readonly gate = new LandscapeGate(() => this.onPostureChange(), this.abort.signal);
   private readonly wake = new ScreenWake(this.abort.signal);
+  private readonly foley = new Foley((name, options) => this.audio.play(name, options));
   private readonly settingsForm = new SettingsForm(this.app, {
     onPatch: (patch) => this.updateSettings(patch),
     onTelemetry: (visible) => {
@@ -552,6 +555,8 @@ export class GameApp {
     this.renderTutorialNow();
 
     this.dispatch({ type: 'start', mode, mapId });
+    this.foley.reset();
+    if (this.map) this.audio.enterRoom(this.map.theme);
     this.audio.play('wave');
     void this.input.requestPointerLock();
   }
@@ -637,6 +642,7 @@ export class GameApp {
     }
     if (!this.dispatch({ type: 'open', screen: 'menu' })) return;
     if (this.input?.usingTouch) leaveLandscape();
+    this.audio.leaveRoom();
     this.audio.suspend();
     this.refreshMenu();
     this.quality = new QualityController(this.settings.quality);
@@ -915,6 +921,7 @@ export class GameApp {
       this.renderer.renderGame(state, step.alpha, rawDt, this.events, tracked);
       const renderCpuMs = performance.now() - renderStart;
       this.consumeEvents(this.events, state.tick);
+      this.hearWorld(state);
       this.hud?.update(state, this.input.usingTouch);
       this.channelRing.update(state);
       const node = this.map?.nodes[tracked];
@@ -943,6 +950,12 @@ export class GameApp {
       this.renderer.setQuality(change.preset, this.dprCap());
       this.renderer.resize();
     }
+  }
+
+  private hearWorld(state: Snapshot): void {
+    this.audio.listen({ x: state.px, y: state.py + PLAYER.eyeHeight, z: state.pz }, state.yaw, state.pitch);
+    this.audio.setHealth(state.hp / Math.max(1, state.hpMax));
+    this.foley.update(state, this.renderer?.stride ?? 0);
   }
 
   private consumeEvents(events: readonly WorldEvent[], tick: number): void {

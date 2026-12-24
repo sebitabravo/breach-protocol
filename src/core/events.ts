@@ -5,6 +5,7 @@
 import type { SoundName } from '../audio/audio';
 import type { WorldEvent } from '../wasm/bridge';
 import { ENEMY_KIND, EVT, WAVE_START_REASON, WEAPON } from '../wasm/protocol';
+import { HEADSHOT_DAMAGE } from './constants';
 
 export type FeedKind = 'good' | 'danger' | 'plain';
 
@@ -41,7 +42,10 @@ export function effectsOf(event: WorldEvent): EventEffects {
     case EVT.shot:
       return { sounds: [SHOT_SOUND[event.a] ?? 'shotSidearm'], feed: [] };
     case EVT.enemyHit:
-      return { sounds: ['hit'], feed: [] };
+      return { sounds: [event.d >= HEADSHOT_DAMAGE ? 'headshot' : 'hit'], feed: [] };
+    case EVT.wallHit:
+      // Una de cada cuatro rebota.
+      return { sounds: event.seq % 4 === 0 ? ['impact', 'ricochet'] : ['impact'], feed: [] };
     case EVT.enemyDied:
       return {
         sounds: ['kill'],
