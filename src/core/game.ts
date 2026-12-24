@@ -645,8 +645,6 @@ export class GameApp {
     this.audio.leaveRoom();
     this.audio.suspend();
     this.refreshMenu();
-    this.quality = new QualityController(this.settings.quality);
-    this.renderer?.setQuality(this.quality.preset, this.dprCap());
   }
 
   private openSectors(): void {

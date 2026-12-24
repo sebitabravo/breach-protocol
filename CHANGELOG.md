@@ -4,6 +4,10 @@
 
 - El frontend se construye con Astro 7 y Vite+, con Bun. El juego y el núcleo en Rust no cambian. El build ahora
   necesita Node 24. [Decisión](docs/adr/0009-astro-and-vite-plus.md).
+- El tope de 30 cuadros por segundo ya no baja la resolución a la mitad. El intervalo entre dibujos que pide el tope se
+  tomaba como sobrecarga, también con la calidad fija en Alta.
+- La calidad automática conserva entre partidas el nivel que alcanzó. Antes cada partida posterior a la primera
+  empezaba en Media, perdía resolución por el tirón de carga y volvía a subir a mitad del juego.
 - Las opciones de detalle por efecto y el rótulo del minimapa salen en inglés para quien juega en inglés.
 - En teléfono la partida es solo en horizontal. De pie, un aviso pide girar y no corre el tiempo; si se
   gira a mitad de partida, se pausa. Los menús siguen funcionando en vertical. El juego se puede instalar
