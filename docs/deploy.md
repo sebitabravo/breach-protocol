@@ -205,8 +205,12 @@ and `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), u
 
 Motivo de cada directiva, según los artefactos generados (`bun run build` y luego una búsqueda en `dist/`):
 
-- `script-src 'self' 'wasm-unsafe-eval'`: the only script is a same-origin module. Nothing
-  is inline and nothing calls `eval` or `new Function`. `'wasm-unsafe-eval'` lets
+- `script-src 'self' 'wasm-unsafe-eval'`: the only script is a same-origin module and nothing
+  is inline. The game asks once whether `new Function('')` is allowed, because the KTX2
+  transcoder needs it; under this policy it is not, so the arena loads its WebP textures
+  (`canRunTranscoder` in `src/render/surfaces.ts`). Do not add `'unsafe-eval'` to get KTX2 back.
+  `tests/e2e/production-headers.spec.ts` runs the game under these headers.
+  `'wasm-unsafe-eval'` lets
   `WebAssembly.instantiate` run on the fetched bytes (`src/wasm/bridge.ts`) without enabling
   JS `eval`.
 - `style-src 'unsafe-inline'`: the built HTML has no `<style>` and no `style=""`
@@ -234,7 +238,9 @@ Caching:
 
 - `/bp_core.wasm` has no content hash in its name, so it is **not** `immutable`. It uses
   `max-age=0, must-revalidate`. Caching it longer could pair a new JS bundle with an old wasm.
-- `/assets/*` is content-hashed by Vite, so it is `immutable` for a year.
+- JS and CSS under `/assets/` are content-hashed by Vite, so they are `immutable` for a year. Model atlases and baked
+  light carry their version in `?v=` and get the same rule. Everything else under `textures/`, `light/` and `hdri/`
+  keeps its name when it changes, so it is cached for a day and revalidated in the background for a week.
 - API responses: `POST` and all errors are `no-store`. `GET /api/leaderboard` is
   `public, s-maxage=5, stale-while-revalidate=30`, so the CDN absorbs read bursts.
 
