@@ -9,9 +9,12 @@ Los ADR son la fuente; este documento solo los enlaza y anota lo que cambió des
 | --- | --- | --- | --- |
 | [0001](adr/0001-rust-wasm-core.md) | Núcleo de simulación en Rust compilado a WebAssembly | aceptado | El binario mide 85.4 KiB (36.5 KiB gzip); el ADR decía 69.7 KiB. Corregido en el ADR |
 | [0002](adr/0002-visual-direction.md) | Dirección visual según los mockups | aceptado | Sin cambios |
-| [0003](adr/0003-replay-verified-leaderboard.md) | Tablero verificado por replay | aceptado | Todas las versiones (`SCORE_VERSION`, `OVERFLOW_SCORE_VERSION`, `LOG_VERSION`) son ahora **4**. Los pines de hash del ADR están desactualizados; los vigentes están en `core/src/replay.rs` |
+| [0003](adr/0003-replay-verified-leaderboard.md) | Tablero verificado por replay | aceptado | Todas las versiones (`SCORE_VERSION`, `OVERFLOW_SCORE_VERSION`, `LOG_VERSION`) son ahora **6** (la v6 viene del ADR 0008). Los pines de hash del ADR están desactualizados; los vigentes están en `core/src/replay.rs` |
 | [0004](adr/0004-bloom-postprocessing.md) | Bloom con postprocesado en medium y high | aceptado | Actualización agregada: niveles de bloom reales por preset, presupuesto de píxeles y cifras medidas con ventana |
 | [0005](adr/0005-typography-and-switch.md) | Tipografía de sistema y switch nativo | aceptado | Sin cambios |
+| [0006](adr/0006-blender-models-and-baked-light.md) | Modelos y luz horneados en Blender | aceptado | Posterior a la auditoría |
+| [0007](adr/0007-landscape-only-on-phones.md) | En teléfono se juega solo en horizontal | aceptado | Posterior a la auditoría |
+| [0008](adr/0008-fair-enemies.md) | Todo ataque enemigo tiene respuesta; apariciones variadas y fuera de la vista | aceptado | Posterior a la auditoría |
 
 ## Decisiones de esta auditoría
 

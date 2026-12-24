@@ -24,7 +24,7 @@ intencionales o de un test nuevo mal planteado, y se resolvieron así:
 | --- | --- | --- |
 | `objective-marker` (2) | Esperaba el texto viejo del paso 3 | El texto ahora nombra el botón Ⓔ; se actualizó la expectativa |
 | `screens` · omitir tutorial | Retroceso ahora pide dos pulsaciones | Se actualizó el test |
-| `gameplay` · rumbo del daño | La primera herida llegaba antes de los 30 s; con la v4 los enemigos patrullaban 20 s; con la v5 los golpes llegan de a pares y la prueba toma el primer golpe aislado desde el tick 1070 | La ventana de búsqueda subió de 1800 a 4000 ticks. La intención del test (verificar el rumbo del primer daño real) no cambió |
+| `gameplay` · rumbo del daño | La primera herida llegaba antes de los 30 s; con la v4 los enemigos patrullaban 20 s; con la v5 los golpes llegan de a pares y la prueba toma el primer golpe aislado desde el tick 1070; con la v6 el primero ya está aislado | La ventana de búsqueda subió de 1800 a 4000 ticks y desde la v6 empieza en el primer tick. La intención del test (verificar el rumbo del primer daño real) no cambió |
 | `premium` · 320×640 | Los enlaces del pie del menú se partían en dos líneas con el mínimo de 44 px (regresión real de la auditoría) | Corregido en `touch.css` |
 | `resilience` · Continuar con contexto perdido | El aviso de contexto perdido cubre el botón; el click de Playwright esperaba para siempre | El test invoca el botón con `dispatchEvent` |
 
@@ -37,7 +37,7 @@ intencionales o de un test nuevo mal planteado, y se resolvieron así:
 | Vitest | Contratos puros: flujo, ajustes, tutorial, calidad, contraste, presupuesto de píxeles, eventos, entrada | `tests/unit` |
 | Playwright `chromium` | Arranque, jugabilidad con estado inyectado, higiene de entrada, accesibilidad, resiliencia, pantallas | `tests/e2e/*.spec.ts` |
 | Playwright `mobile-landscape` | Pixel 7 apaisado: cluster táctil, HUD sin solapes, tutorial táctil | `tests/e2e/mobile-*.spec.ts` |
-| Playwright `mobile-portrait` | iPhone 13 **emulado sobre Chromium**: lo mismo en vertical | idem |
+| Playwright `mobile-portrait` | iPhone 13 **emulado sobre Chromium**: menús en vertical, aviso de giro y, tras girar, lo mismo que el perfil apaisado | idem |
 | Playwright `safari-mobile` | iPhone 13 sobre WebKit de Playwright en macOS. No es Safari de iOS | `mobile-*.spec.ts`, `smoke`, `boot`, `a11y`, `premium` |
 | `bun run bench:frames` | Costo de frame por preset en GPU real, soak de 10 min | `scripts/measure-frames.mjs`, `PERFORMANCE_REPORT.md` |
 
@@ -54,8 +54,9 @@ Playwright tampoco puede inyectar dos toques a la vez ni `touchCancel` (ver la s
 | Chromium emulando iPhone 13 vertical, 390×844 y menores | corrido (proyecto `mobile-portrait`). **No es Safari** |
 | Chrome con ventana en el M3 (frame bench) | corrido |
 | WebKit de Playwright, iPhone 13 (`safari-mobile`) | corrido en macOS. **No es Safari de iOS ni Safari de escritorio.** Runner `webkit-2215` (WebKit 26), Playwright 1.56.1. Resultados abajo |
-| Firefox escritorio | no corrido |
-| Safari escritorio | no corrido |
+| Firefox escritorio | humo con Playwright (Firefox 159, 24-12-2026): los tres sectores cargan, 60 cuadros por segundo, sin errores de WebGL. La suite no se corrió |
+| Safari escritorio | humo con el WebKit 27.2 de Playwright (24-12-2026): lo mismo |
+| iPhone 13 en WebKit 27.2 (`safari-mobile`) | corrido el 24-12-2026 con Playwright 1.65.1, porque el `webkit-2215` que pide el repo no está en este equipo: 34 pasan, 4 se omiten (dos dedos a la vez) y 1 falla, la tipografía del logotipo en `premium`, que con este WebKit también falla en la versión anterior a la rama |
 | Android Chrome físico | no corrido |
 | iOS Safari físico | no corrido |
 | Red lenta | no corrido |
@@ -104,9 +105,9 @@ Todos `no corrido` y necesitan a una persona.
 | Giro de 1:1 con el mouse real y pointer lock | Que se sienta natural al disparar en ráfaga con la carabina |
 | Calidad automática en un portátil con gráficos integrados | Que `auto` no suba y baje con un tirón (la vía de subida por CPU no está validada en GPU limitada) |
 | Lector de pantalla (VoiceOver, NVDA) | Que el toast y el panel del tablero se anuncien |
-| Rotar el teléfono durante una partida | Que la partida siga y el aviso desaparezca |
+| Rotar el teléfono durante una partida | Que se pause con el aviso al ponerlo de pie, y que en horizontal se pueda continuar (automatizado en Chromium: `mobile-landscape-gate.spec.ts`) |
 | Tableta 1024×768 real | Que el HUD compacto quede legible |
-| 320×568 vertical | Límite conocido: el HUD se solapa (ver `GAME_AUDIT.md`) |
+| Mezcla de sonido con parlantes y con audífonos | Que los pasos de un robot se ubiquen de oído y que la ráfaga no tape lo demás |
 
 ## Regresiones que cada prueba nueva atrapa
 

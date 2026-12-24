@@ -147,8 +147,8 @@ Marcado `pending (human)`. No hay cifras inventadas.
 - Pointer lock real de escritorio: Playwright headless no puede capturar el puntero.
 - WebKit de Playwright: el runner pedido (`webkit-2215`) no está instalado en este equipo (hay `webkit-2388`, de otra
   versión), así que el proyecto `mobile-portrait` emula un iPhone 13 sobre Chromium. No es Safari.
-- A 360×640 y 320×568 en vertical el botón Ⓔ queda sobre la lectura de munición (no sobre otro control). Cosmético;
-  la solución real es reubicar el bloque de munición en vertical y necesita revisión de diseño.
+- ~~A 360×640 y 320×568 en vertical el botón Ⓔ queda sobre la lectura de munición.~~ Cerrado el 24-12-2026: en teléfono
+  la partida ya no corre en vertical ([ADR 0007](adr/0007-landscape-only-on-phones.md)).
 
 ## Desviaciones del plan aprobado
 
@@ -157,7 +157,7 @@ Cosas que el plan decía de una forma y se hicieron de otra, o no se hicieron:
 | Plan | Qué pasó | Motivo |
 | --- | --- | --- |
 | Proyecto `mobile-portrait` en WebKit | Emulación de iPhone 13 sobre Chromium | Falta el runner `webkit-2215`; instalarlo es una descarga que no se pidió |
-| Rotación: «usar `screen.orientation` cuando exista» | Solo `@media (orientation: portrait)` | `screen.orientation.lock` exige pantalla completa en casi todos los navegadores; el aviso es informativo |
+| Rotación: «usar `screen.orientation` cuando exista» | Hecho el 24-12-2026: pantalla completa y bloqueo al tocar Jugar; donde no existe, el aviso detiene la partida | [ADR 0007](adr/0007-landscape-only-on-phones.md) |
 | Pista contextual de recarga en el paso 2 del tutorial | No se agregó | El HUD ya muestra «R para recargar» o «tocá recargar» con el cargador vacío |
 | E2E táctil: «el tutorial se puede completar y omitir» | Solo se prueba continuar paso a paso y omitir | Completar exige llegar a un terminal y activarlo con toque; no se automatizó |
 | Pruebas de HUD en 320×568 vertical | Excluidas (`HUD_MIN_PORTRAIT_HEIGHT = 640`) | A esa altura el bloque de munición, la vida y el objetivo no caben sin solaparse; es un límite conocido, no un arreglo |
@@ -191,3 +191,51 @@ seguido de 54 ticks sin daño; con la IA v5 los golpes a un jugador quieto llega
 rango del ancho del arma en apaisado 0.20–0.28 (antes 0.20–0.25); `render-enemies` · contrato del rig nuevo.
 
 Pendiente humano: que el dueño mire si los robots "se ven bien"; playtest de la nueva dificultad; móviles reales.
+
+## Pase de realismo (rama `feat/blender-models`)
+
+A pedido del dueño: que se vea lo más realista posible, que deje de sentirse tosco y que no se juegue en vertical.
+
+| # | Hallazgo o cambio | Validación | Estado |
+| --- | --- | --- | --- |
+| R-01 | Los robots caminaban **de espaldas** al jugador desde su primera versión: el núcleo mide el frente en -Z y el modelo mira a +Z | `enemy-motion.test.ts` corre el núcleo real y exige que muestren la cara | corregido |
+| R-02 | La partida corría en vertical | `mobile-landscape-gate.spec.ts`, `landscape.test.ts` | corregido |
+| R-03 | Los robots avanzaban a saltos de un tick a más de 60 Hz, y un cadáver desaparecía si su lugar se reutilizaba | `enemy-motion.test.ts` | corregido |
+| R-04 | Un clic durante el enfriamiento de la PB-01 se perdía | `fire-buffer.test.ts` | corregido en el shell, el núcleo no cambia |
+| R-05 | En Safari, con el terminal tras un muro, el rótulo del objetivo quedaba vacío y su texto aparecía sobre el minimapa | Visto y corregido en WebKit 27.2; `objective-label-layers.spec.ts` cuida la causa | corregido |
+| R-06 | Modelos y luz horneados en Blender | [ADR 0006](adr/0006-blender-models-and-baked-light.md) | hecho |
+| R-07 | Audio rehecho: variantes, espacio, reverberación por sala, pasos y ambiente | `synth.test.ts`, `foley.test.ts` | hecho; falta oírlo con audífonos |
+| R-08 | El primer diseño del fogonazo pasaba el límite de destellos de WCAG 2.3.1 | Medido y rehecho antes de publicarse; `muzzle-light.test.ts` | corregido |
+| R-09 | Con las cabeceras de `vercel.json`, piso, muros y metal nunca cargaban sus texturas en ningún navegador: la CSP bloquea el transcodificador KTX2 y el respaldo en WebP no se disparaba. En GitHub Pages no pasaba porque no manda CSP | `production-headers.spec.ts`; visto en Chromium, WebKit y Firefox | corregido sin aflojar la CSP |
+
+Tres hallazgos cambiaban la simulación y esperaban decisión del dueño. Pidió investigarlos y corregirlos; el detalle, las
+fuentes y las mediciones están en el [ADR 0008](adr/0008-fair-enemies.md):
+
+| # | Hallazgo | Validación | Estado |
+| --- | --- | --- | --- |
+| R-10 | El centinela no fallaba a 11 m aunque el jugador corriera | `crossing_the_line_of_fire_beats_the_sentinel_at_every_range` | corregido |
+| R-11 | La embestida del interceptor no se podía esquivar durante el aviso, y el aviso empezaba fuera de cuadro | `the_dash_can_be_dodged_after_its_warning`, `ignoring_the_dash_still_costs_health`, `dash-warning.test.ts` | corregido |
+| R-12 | Todos los enemigos entraban por el mismo punto | `enemies_come_from_several_places_and_never_twice_in_a_row`, `enemies_do_not_appear_in_plain_sight` | corregido |
+| R-13 | El trazo del disparo enemigo terminaba siempre en el jugador, también cuando la bala daba en una cobertura | `combat-readability.spec.ts`, `enemy-fire.test.ts` | corregido |
+| R-14 | Ningún escenario con huella fija veía disparar a un centinela: la igualdad entre nativo y wasm no cubría esa ruta | Escenario 6 de `replay.rs` | corregido |
+| R-15 | La puntuación del HUD mostraba decimales: 953 puntos se leían `952,632` | `combat-readability.spec.ts` | corregido |
+
+Antes de publicar, el montaje se comparó con guías externas. Cumple lo esencial: simulación de paso fijo con
+interpolación ([Fix Your Timestep](https://gafferongames.com/post/fix_your_timestep/)), 25 draw calls y 55 mil triángulos
+en la calidad alta, y texturas comprimidas. Lo que faltaba:
+
+| # | Hallazgo | Referencia | Estado |
+| --- | --- | --- | --- |
+| R-16 | El mouse pasaba por la aceleración del sistema | [web.dev](https://web.dev/articles/disable-mouse-acceleration): un FPS pide `unadjustedMovement` | corregido, `pointer-lock.test.ts`; falta sentirlo con un mouse real |
+| R-17 | Los avisos de la partida y el subtítulo de la pausa salían en español para quien juega en inglés | Regla de `catalog.ts` | corregido, `match-locale.test.ts` |
+| R-18 | `vercel.json` marcaba como inmutables texturas cuyo nombre no cambia con su contenido | [web.dev](https://web.dev/articles/http-cache): solo para URL versionadas | corregido; no probado en Vercel, nunca se desplegó ahí |
+| R-19 | `vite` 7.3.7 permite ejecutar código a quien alcance el servidor de desarrollo si se abre con `--host` | [CVE-2026-140097](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) | corregido, 7.3.8 |
+| R-20 | La primera carga baja 8.9 MB | CrazyGames pide 20 MB o menos en teléfono; Poki recomienda 8 MB en total | **pendiente**: el HDRI y tres mapas de normales suman 5.3 MB |
+
+`SCORE_VERSION`, `OVERFLOW_SCORE_VERSION` y `LOG_VERSION` pasan de 5 a 6. Pines que cambiaron por eso: `GOLDEN_HASH` y
+`SCENARIO_PINS` en `core/src/replay.rs` con su espejo en `tests/unit/determinism.test.ts`, y la versión en
+`core/tests/public_api.rs`. En `gameplay.spec.ts`, el rumbo del daño se mide ahora con el primer golpe (tick 803) y no
+desde el 1070. Todos siguen verificando lo mismo.
+
+Un informe del mismo pase describía robots trabados hasta 76 s sin línea de visión. No se reprodujo: ninguno se quedó más
+de 10 s en el mismo lugar en 144 minutos simulados, con un jugador quieto y con uno en movimiento.
