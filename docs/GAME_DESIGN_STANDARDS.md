@@ -16,6 +16,8 @@ acá: está en `GAME_AUDIT.md`.
 | Un cambio de comportamiento de la simulación sube `SCORE_VERSION` y `LOG_VERSION` y cambia los pines **en el mismo commit**, con el motivo | `docs/GAME_AUDIT.md` («Cambio de versión de la simulación») |
 | La cadencia se mide en disparos por segundo, no en ticks | `held_trigger_fires_at_the_spec_rate` |
 | Un jugador pasivo no puede dejar una oleada abierta | `every_spawn_point_reaches_a_passive_player_on_every_map` |
+| Todo ataque enemigo tiene una respuesta que funciona, e ignorarlo cuesta vida | `core/src/fairness.rs` ([ADR 0008](adr/0008-fair-enemies.md)) |
+| Un enemigo no aparece a la vista del jugador ni dos veces seguidas por el mismo punto | `core/src/fairness.rs` |
 
 ## Entrada y estado del shell
 

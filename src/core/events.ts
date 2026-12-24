@@ -55,6 +55,8 @@ export function effectsOf(event: WorldEvent): EventEffects {
       return { sounds: event.a >= 1 ? ['damage'] : [], feed: [] };
     case EVT.enemyShot:
       return { sounds: ['enemyShot'], feed: [] };
+    case EVT.enemyMiss:
+      return event.d === 1 ? { sounds: ['impact'], feed: [] } : NO_EFFECTS;
     case EVT.enemyWindup:
       return { sounds: ['windup'], feed: [] };
     case EVT.nodeActivated:

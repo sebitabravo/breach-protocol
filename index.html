@@ -245,7 +245,7 @@
             <article class="card">
               <h3><span class="card__n">01</span> <span data-i18n="about.card1Title">Núcleo en Rust</span></h3>
               <p data-i18n="about.card1Body">Movimiento, colisiones contra cajas, hitscan, máquinas de estado de los enemigos, oleadas y objetivos se simulan en Rust compilado a WebAssembly. Paso fijo de 60 Hz y RNG con semilla: la misma entrada produce el mismo mundo.</p>
-              <p class="mono-dim" data-i18n="about.card1Meta">core/ · pruebas deterministas · wasm de ~78 KiB</p>
+              <p class="mono-dim" data-i18n="about.card1Meta">core/ · pruebas deterministas · wasm de ~100 KiB</p>
             </article>
             <article class="card">
               <h3><span class="card__n">02</span> <span data-i18n="about.card2Title">Render con Three.js</span></h3>
@@ -369,6 +369,9 @@
           <span class="hitmarker" id="hit-marker"></span>
         </div>
         <div class="hud__dmgdir" id="hud-dmgdir" aria-hidden="true" hidden><span></span></div>
+        <div class="hud__dashdir" id="hud-dashdir" aria-hidden="true">
+          <span hidden></span><span hidden></span><span hidden></span>
+        </div>
 
         <div class="hud__bottom">
           <div class="vitals">

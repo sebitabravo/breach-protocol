@@ -9,14 +9,14 @@
 //! que apunte perfecto. La entrada sigue siendo "humana" solo por confianza.
 
 use crate::daily;
-use crate::enemy::{Enemy, KIND_INTERCEPTOR};
+use crate::enemy::{Enemy, KIND_INTERCEPTOR, KIND_SENTINEL};
 use crate::math::v3;
 use crate::player::{quantize_axis, quantize_look, Input, LOOK_UNITS_PER_RAD};
 use crate::protocol::phase;
 use crate::sim::{Game, MODE_DAILY, MODE_PRACTICE};
 
 pub const MAGIC: [u8; 4] = *b"BPL1";
-pub const LOG_VERSION: u8 = 5; // v5: harder AI (6 s hunt, dash lead, sentinel spread by speed), wall-safe separation.
+pub const LOG_VERSION: u8 = 6; // v6: sentinels miss crossing targets, dashes commit at the warning, hidden varied spawns.
 /// Techo de duración de una partida registrada: 20 minutos a 60 Hz.
 pub const MAX_TICKS: u32 = 60 * 60 * 20;
 const HEADER_LEN: usize = 16;
@@ -491,7 +491,7 @@ pub fn scenario_hash(id: u32, ticks: u32) -> u64 {
 }
 
 /// Corre un escenario y entrega cada tick a `watch`, para comprobar qué contenido toca.
-fn run_scenario(id: u32, ticks: u32, mut watch: impl FnMut(&Game)) -> Game {
+pub(crate) fn run_scenario(id: u32, ticks: u32, mut watch: impl FnMut(&Game)) -> Game {
     use crate::sim::{FLAG_AUTO_RELOAD, FLAG_SHOTGUN, MODE_DAILY, MODE_MISSION, MODE_OVERFLOW};
     let (mode, map, seed, flags) = match id {
         1 => (
@@ -504,16 +504,22 @@ fn run_scenario(id: u32, ticks: u32, mut watch: impl FnMut(&Game)) -> Game {
         3 => (MODE_DAILY, 0, 20_261_120, 0),
         4 => (MODE_MISSION, 0, 0x1C0F_F004, FLAG_AUTO_RELOAD),
         5 => (MODE_MISSION, 0, 0x5EED_0005, FLAG_AUTO_RELOAD),
+        6 => (MODE_MISSION, 0, 0x5E17_F006, FLAG_AUTO_RELOAD),
         _ => (MODE_PRACTICE, 0, 0x00C0_FFEE, FLAG_AUTO_RELOAD),
     };
     let mut g = Game::new(seed);
     g.start(mode, map, seed, flags);
-    if id == 4 {
-        // Arnés del simulacro: dos interceptores en suelo abierto, con línea de visión al
-        // operador que está quieto en su punto de inicio. Ninguna oleada los acompaña.
+    if id == 4 || id == 6 {
+        // Arnés del simulacro: dos interceptores (4) o dos centinelas (6) en suelo abierto, con línea
+        // de visión al operador en su punto de inicio. Ninguna oleada los acompaña.
+        let kind = if id == 4 {
+            KIND_INTERCEPTOR
+        } else {
+            KIND_SENTINEL
+        };
         g.waves.queue_head = g.waves.queue_len;
-        g.enemies[0] = Enemy::spawn(v3(4.0, 0.0, 6.0), KIND_INTERCEPTOR, 0.0, 0);
-        g.enemies[1] = Enemy::spawn(v3(-4.0, 0.0, 6.0), KIND_INTERCEPTOR, 0.0, 1);
+        g.enemies[0] = Enemy::spawn(v3(4.0, 0.0, 6.0), kind, 0.0, 0);
+        g.enemies[1] = Enemy::spawn(v3(-4.0, 0.0, 6.0), kind, 0.0, 1);
     }
     for t in 0..ticks {
         if g.phase != phase::PLAYING && g.phase != phase::EXTRACTION {
@@ -524,10 +530,10 @@ fn run_scenario(id: u32, ticks: u32, mut watch: impl FnMut(&Game)) -> Game {
         } else {
             scenario_input(id, t)
         });
-        if (1..=4).contains(&id) {
+        if (1..=4).contains(&id) || id == 6 {
             // Arnés: el operador scripteado no sobrevive ni despeja oleadas. Los escenarios
             // 1 a 3 limpian la oleada cada 10 s, para llegar a composiciones posteriores.
-            // El simulacro (4) no limpia: sus interceptores deben completar el ciclo.
+            // Los simulacros (4 y 6) no limpian: sus robots deben completar el ciclo.
             g.player.hp = g.player.hp_max;
             if (1..=3).contains(&id) && t % 600 == 599 {
                 for e in g.enemies.iter_mut() {
@@ -541,10 +547,21 @@ fn run_scenario(id: u32, ticks: u32, mut watch: impl FnMut(&Game)) -> Game {
 }
 
 /// Igual que `golden_input`, salvo el escenario 1: equipa la escopeta (switch 3) y vuelve a la
-/// pistola. El escenario 4 deja al operador quieto.
+/// pistola. El escenario 4 deja al operador quieto; el 6 lo hace cruzar la línea de tiro.
 fn scenario_input(id: u32, t: u32) -> Input {
     if id == 4 {
         return Input::default();
+    }
+    if id == 6 {
+        return Input {
+            move_x: if (t / 72).is_multiple_of(2) {
+                1.0
+            } else {
+                -1.0
+            },
+            run: t % 900 < 450,
+            ..Input::default()
+        };
     }
     let mut input = golden_input(t);
     if id == 1 {
@@ -910,13 +927,13 @@ mod tests {
     }
 
     const SCENARIO_PINS: [u64; 6] = [
-        15161409740503454376,
-        10346573694070700408,
-        4861853104946118912,
-        12685737005507069065,
-        9780650152857181307,
-        9469430779535049154,
+        7080544672884415223,
+        13249698243505482349,
+        12046816723240193560,
+        18066974196102018730,
+        18019028779280597933,
+        7105636729725997550,
     ];
     const GOLDEN_TICKS: u32 = 4000;
-    const GOLDEN_HASH: u64 = 15161409740503454376;
+    const GOLDEN_HASH: u64 = 7080544672884415223;
 }

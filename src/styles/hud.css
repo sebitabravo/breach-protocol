@@ -517,6 +517,38 @@
   border-bottom: 14px solid var(--danger);
 }
 
+/* Embestida desde fuera de cuadro: galón ámbar, por fuera del anillo de daño y con otra forma. */
+.hud__dashdir {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(250px, 64vh);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.hud__dashdir span {
+  position: absolute;
+  inset: 0;
+}
+
+.hud__dashdir span[hidden] {
+  display: none;
+}
+
+.hud__dashdir span::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 46px;
+  height: 24px;
+  transform: translateX(-50%);
+  background: var(--warning);
+  clip-path: polygon(50% 0, 100% 72%, 100% 100%, 50% 38%, 0 100%, 0 72%);
+}
+
 /* ------------------------------------------------------------------ objective cue */
 #objective-marker {
   position: absolute;

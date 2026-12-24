@@ -124,6 +124,8 @@ pub mod ev {
     // 15 reservado: el shell lo declara en `EVT.nodeProgress`, pero el núcleo no lo emite.
     pub const EMPTY_MAG: f32 = 16.0;
     pub const ENEMY_WINDUP: f32 = 17.0;
+    /// Sigue al `ENEMY_SHOT` que falló. A, B, C: dónde terminó la bala; D: 1 si dio en algo sólido.
+    pub const ENEMY_MISS: f32 = 18.0;
 }
 
 // WAVE_START carries the wave number in A and the start reason in B (0 = normal).

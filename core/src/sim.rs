@@ -11,7 +11,8 @@ use crate::player::{Input, Player, EYE_HEIGHT, HEIGHT, RADIUS};
 use crate::protocol::*;
 use crate::rng::Rng;
 use crate::waves::{
-    endless_composition, mission_composition, surge_composition, Composition, Waves,
+    endless_composition, mission_composition, spawn_distance, surge_composition, Composition,
+    Waves, SPAWN_MIN_DISTANCE,
 };
 use crate::weapons;
 
@@ -32,7 +33,7 @@ pub const MODE_DAILY: u8 = 2;
 pub const MODE_PRACTICE: u8 = 3;
 
 /// Versión de puntuación de misión y diario, incluida la simulación.
-pub const SCORE_VERSION: u8 = 5;
+pub const SCORE_VERSION: u8 = 6;
 
 pub const FLAG_AIM_ASSIST: u8 = 1;
 pub const FLAG_AUTO_RELOAD: u8 = 2;
@@ -40,7 +41,7 @@ pub const FLAG_AUTO_RELOAD: u8 = 2;
 pub const FLAG_SHOTGUN: u8 = 4;
 
 /// Versión de puntuación de Overflow, incluida la simulación que genera el puntaje.
-pub const OVERFLOW_SCORE_VERSION: u8 = 5;
+pub const OVERFLOW_SCORE_VERSION: u8 = 6;
 const OVERFLOW_KILL_POINTS: f32 = 100.0;
 const OVERFLOW_NODE_POINTS: f32 = 500.0;
 const OVERFLOW_WAVE_POINTS: f32 = 250.0;
@@ -56,6 +57,18 @@ const OVERFLOW_HP_CAP: f32 = 2.0;
 const NODE_VERTICAL_REACH: f32 = 1.2;
 
 const AIM_ASSIST_EXPAND: f32 = 0.22;
+
+/// Alcance de la bala del centinela (m).
+const ENEMY_SHOT_RANGE: f32 = 60.0;
+
+/// Qué se le pide a un punto de aparición, de más a menos exigente.
+#[derive(Clone, Copy)]
+enum SpawnDemand {
+    /// Oculto y distinto del último.
+    Fresh,
+    Hidden,
+    Far,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
@@ -695,14 +708,18 @@ impl Game {
                 } => {
                     self.push_event(ev::ENEMY_SHOT, origin.x, origin.y, origin.z, kind as f32);
                     let body = crate::math::Aabb::from_feet(player_feet, RADIUS, HEIGHT);
-                    if body.ray(origin, dir, 60.0).is_some() {
-                        // The wall must not be closer than the player along this ray.
-                        let to_player = body.ray(origin, dir, 60.0).unwrap_or(0.0);
-                        let clear = self.arena.ray(origin, dir, to_player).is_none();
-                        if clear && damage_len < damage_events.len() {
-                            damage_events[damage_len] = (damage, origin.x, origin.y, origin.z);
-                            damage_len += 1;
-                        }
+                    let to_player = body.ray(origin, dir, ENEMY_SHOT_RANGE);
+                    // The wall must not be closer than the player along this ray.
+                    let reach = to_player.unwrap_or(ENEMY_SHOT_RANGE);
+                    let wall = self.arena.ray(origin, dir, reach);
+                    if to_player.is_none() || wall.is_some() {
+                        // Sin esto el cliente no sabe por dónde pasó la bala y dibuja un tiro certero.
+                        let end = origin + dir * wall.unwrap_or(reach);
+                        let solid = if wall.is_some() { 1.0 } else { 0.0 };
+                        self.push_event(ev::ENEMY_MISS, end.x, end.y, end.z, solid);
+                    } else if damage_len < damage_events.len() {
+                        damage_events[damage_len] = (damage, origin.x, origin.y, origin.z);
+                        damage_len += 1;
                     }
                 }
             }
@@ -861,12 +878,7 @@ impl Game {
         self.waves.queue_head += 1;
         self.waves.spawned += 1;
 
-        let (x, z) = self.waves.pick_spawn(
-            &self.spawns[..self.spawn_count],
-            self.player.pos.x,
-            self.player.pos.z,
-            &mut self.rng,
-        );
+        let (x, z) = self.choose_spawn();
         let yaw = enemy::dir_to_yaw(v3(self.player.pos.x - x, 0.0, self.player.pos.z - z));
         self.enemies[idx] = Enemy::spawn(v3(x, 0.0, z), kind, yaw, (self.waves.spawned % 7) as u8);
         let hp_scale = self.enemy_hp_scale();
@@ -874,6 +886,52 @@ impl Game {
         spawned.hp *= hp_scale;
         spawned.hp_max = spawned.hp;
         self.push_event(ev::SPAWN, x, 0.0, z, kind as f32);
+    }
+
+    /// Verdadero si desde `eye` no se ven ni la cabeza ni los hombros de un robot parado en `point`. Mide con el
+    /// más alto y ancho: mirar solo el centro dejaba asomar un hombro por el borde de una columna.
+    fn hides_a_robot(&self, eye: V3, point: (f32, f32)) -> bool {
+        let robot = &enemy::SENTINEL;
+        let head = v3(point.0, robot.height, point.1);
+        let toward = (head - eye).flat().norm_or(V3::ZERO);
+        let shoulder = v3(-toward.z, 0.0, toward.x) * robot.radius;
+        [-1.0, 0.0, 1.0]
+            .iter()
+            .all(|&side| self.arena.blocked(eye, head + shoulder * side))
+    }
+
+    /// Por dónde entra el próximo enemigo: fuera de la vista del jugador y por otro punto que el anterior.
+    /// Si no queda ninguno así, cede primero la repetición y al final la vista, nunca la distancia.
+    fn choose_spawn(&mut self) -> (f32, f32) {
+        let (eye, last) = (self.player.eye(), self.waves.last_spawn);
+        let mut pool = [(0.0, 0.0); MAX_SPAWNS];
+        let mut count = 0;
+        for demand in [SpawnDemand::Fresh, SpawnDemand::Hidden, SpawnDemand::Far] {
+            for &point in &self.spawns[..self.spawn_count] {
+                let far = spawn_distance(point, eye.x, eye.z) >= SPAWN_MIN_DISTANCE;
+                let hidden = || self.hides_a_robot(eye, point);
+                let fits = match demand {
+                    SpawnDemand::Fresh => far && Some(point) != last && hidden(),
+                    SpawnDemand::Hidden => far && hidden(),
+                    SpawnDemand::Far => far && Some(point) != last,
+                };
+                if fits {
+                    pool[count] = point;
+                    count += 1;
+                }
+            }
+            if count > 0 {
+                break;
+            }
+        }
+        let options = if count > 0 {
+            &pool[..count]
+        } else {
+            &self.spawns[..self.spawn_count]
+        };
+        let chosen = self.waves.pick_spawn(options, eye.x, eye.z, &mut self.rng);
+        self.waves.last_spawn = Some(chosen);
+        chosen
     }
 
     fn update_phase(&mut self, dt: f32) {

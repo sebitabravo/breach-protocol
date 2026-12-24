@@ -9,6 +9,7 @@ import { MUTATOR_LABEL } from '../world/map';
 import type { Mode } from '../core/screens';
 import type { FeedKind } from '../core/events';
 import { damageBearing } from '../core/bearing';
+import { unseenDashes } from '../core/dash-warning';
 import { FIXED_DT } from '../core/loop';
 import { aimFov, angleToPixels } from '../core/optics';
 import { rgbOf, STATE_COLORS } from '../render/palette';
@@ -133,6 +134,8 @@ export class Hud {
   private damageFlash = byId('damage-flash');
   private damageDir = byId('hud-dmgdir');
   private damageArrow = this.damageDir.querySelector('span')!;
+  private dashArrows = Array.from(byId('hud-dashdir').querySelectorAll('span'));
+  private readonly dashes = new Float32Array(this.dashArrows.length);
   private extraction = byId('hud-extraction');
   private extractionTime = byId('hud-extraction-time');
   private feed = byId('hud-feed');
@@ -197,6 +200,7 @@ export class Hud {
     this.entries = [];
     this.damageUntilTick = -1;
     this.damageDir.hidden = true;
+    for (const arrow of this.dashArrows) arrow.hidden = true;
     window.clearTimeout(this.hitTimer);
     window.clearTimeout(this.hpTimer);
     this.damageSeen = -1;
@@ -219,8 +223,9 @@ export class Hud {
       const ratio = infinite ? 1 : Math.min(1, state.wave / Math.max(1, state.waveTotal));
       this.waveBar.style.width = `${Math.round(ratio * 100)}%`;
     });
-    this.set('score', Math.round(state.score), () => {
-      this.score.textContent = formatNumber(state.score);
+    const score = Math.round(state.score);
+    this.set('score', score, () => {
+      this.score.textContent = formatNumber(score);
     });
     const shownTime = timed ? state.timeLeft : state.timeElapsed;
     this.set('time', formatClock(shownTime), () => {
@@ -349,6 +354,7 @@ export class Hud {
     });
 
     this.updateDamageDirection(state);
+    this.updateDashWarnings(state);
     this.tickFeed();
     if (this.frame % 2 === 0) this.drawMinimap(state);
   }
@@ -392,6 +398,14 @@ export class Hud {
     const degrees = Math.round(damageBearing(state.yaw, this.playerPosition, this.damageSource) * 1800 / Math.PI) / 10;
     this.set('damageBearing', degrees, () => { this.damageArrow.style.transform = `rotate(${degrees}deg)`; });
     if (this.damageDir.hidden) this.damageDir.hidden = false;
+  }
+
+  private updateDashWarnings(state: Snapshot): void {
+    const count = unseenDashes(state, this.dashes);
+    for (const [i, arrow] of this.dashArrows.entries()) {
+      if (arrow.hidden !== i >= count) arrow.hidden = i >= count;
+      if (i < count) arrow.style.transform = `rotate(${(this.dashes[i] * 180 / Math.PI).toFixed(1)}deg)`;
+    }
   }
 
   private tickFeed(): void {

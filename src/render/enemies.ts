@@ -23,7 +23,7 @@ const DEATH_FALL = 0.55;
 const DEATH_SINK = 0.3;
 /** Preparación de cada ataque, en segundos (`telegraph` en core/src/enemy.rs): el halo se cierra a ese ritmo. */
 export const WINDUP: Record<number, number> = {
-  [ENEMY_KIND.scout]: 0.36, [ENEMY_KIND.sentinel]: 0.62, [ENEMY_KIND.interceptor]: 0.45,
+  [ENEMY_KIND.scout]: 0.36, [ENEMY_KIND.sentinel]: 0.62, [ENEMY_KIND.interceptor]: 0.6,
 };
 /** Cuánto más ancho arranca el halo de aviso. */
 const HALO_OPEN = 0.8;

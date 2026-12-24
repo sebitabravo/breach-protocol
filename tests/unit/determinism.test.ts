@@ -5,15 +5,15 @@ import { I, INPUT_LEN, MODE } from '../../src/wasm/protocol';
 
 /** Mismo valor que `GOLDEN_HASH` en core/src/replay.rs: lo fija el test nativo. */
 const GOLDEN_TICKS = 4000;
-const GOLDEN_HASH = 15161409740503454376n;
+const GOLDEN_HASH = 7080544672884415223n;
 /** Escenarios 0..5 de `replay::scenario_hash` (core/src/replay.rs), con los mismos valores. */
 const SCENARIO_HASHES = [
   GOLDEN_HASH,
-  10346573694070700408n,
-  4861853104946118912n,
-  12685737005507069065n,
-  9780650152857181307n,
-  9469430779535049154n,
+  13249698243505482349n,
+  12046816723240193560n,
+  18066974196102018730n,
+  18019028779280597933n,
+  7105636729725997550n,
 ];
 
 let engine: Engine;
@@ -73,11 +73,11 @@ describe('cross-target determinism (native cargo vs wasm in this runtime)', () =
     }
   });
 
-  it('reports score v5 through the WASM ABI and records v5 replays', () => {
+  it('reports score v6 through the WASM ABI and records v6 replays', () => {
     for (const mode of [MODE.mission, MODE.overflow]) {
       expect(engine.start({ mode, map: 0, seed: 5, aimAssist: false, autoReload: true })).toBe(true);
-      expect(engine.scoreVersion).toBe(5);
-      expect(engine.encodeLog()[4]).toBe(5);
+      expect(engine.scoreVersion).toBe(6);
+      expect(engine.encodeLog()[4]).toBe(6);
     }
   });
 

@@ -192,6 +192,7 @@ export class Renderer {
   private readonly impactPoint = new THREE.Vector3();
   private readonly impactNormal = new THREE.Vector3();
   private readonly shotOrigin = new THREE.Vector3();
+  private readonly shotEnd = new THREE.Vector3();
   private readonly ejectPosition = new THREE.Vector3();
   private readonly ejectVelocity = new THREE.Vector3();
   private readonly muzzleWorld = new THREE.Vector3();
@@ -951,6 +952,36 @@ export class Renderer {
     else this.feedback.trace(this.muzzleWorld, to, this.camera);
   }
 
+  /** Chispas donde una bala dio en el mapa. */
+  private wallSparks(hit: WorldEvent): void {
+    this.tmpVec.set(hit.a, hit.b, hit.c);
+    // Housings and paint can sit just ahead of the collision plane.
+    this.tmpVec.lerp(this.camera.position, Math.min(1, 0.22 / Math.max(this.tmpVec.distanceTo(this.camera.position), 0.001)));
+    this.fx.impact(this.tmpVec, impactColour(this.solids, hit.a, hit.b, hit.c));
+  }
+
+  /** El trazo termina donde terminó la bala: en el jugador, o donde dio al fallar (`next`). */
+  private enemyShot(shot: WorldEvent, next: WorldEvent | undefined): void {
+    const missed = next?.type === EVT.enemyMiss;
+    this.shotOrigin.set(shot.a, shot.b, shot.c);
+    this.shotEnd.copy(this.camera.position);
+    if (missed) this.shotEnd.set(next.a, next.b, next.c);
+    if (this.presetValue.name === 'high') {
+      this.fx.muzzle(this.shotOrigin);
+      this.fx.tracer(this.shotOrigin, this.shotEnd);
+    } else {
+      this.feedback.flash(this.shotOrigin, 0.24, this.camera);
+      if (!missed) this.shotEnd.lerp(this.shotOrigin, 0.06);
+      this.feedback.trace(this.shotOrigin, this.shotEnd, this.camera);
+    }
+    if (!missed || next.d !== 1) return;
+    this.wallSparks(next);
+    this.tmpVec.set(next.a, next.b, next.c);
+    if (impactFace(this.solids, this.tmpVec, this.shotOrigin, this.impactPoint, this.impactNormal)) {
+      this.feedback.mark(this.impactPoint, this.impactNormal);
+    }
+  }
+
   private handleEvents(events: readonly WorldEvent[], state: Snapshot, reduced: boolean): void {
     let first = 0;
     for (let i = 0; i < events.length; i += 1) {
@@ -989,13 +1020,9 @@ export class Renderer {
           first = i + 1;
           break;
         }
-        case EVT.wallHit: {
-          this.tmpVec.set(ev.a, ev.b, ev.c);
-          // Housings and paint can sit just ahead of the collision plane.
-          this.tmpVec.lerp(this.camera.position, Math.min(1, 0.22 / Math.max(this.tmpVec.distanceTo(this.camera.position), 0.001)));
-          this.fx.impact(this.tmpVec, impactColour(this.solids, ev.a, ev.b, ev.c));
+        case EVT.wallHit:
+          this.wallSparks(ev);
           break;
-        }
         case EVT.enemyHit: {
           this.tmpVec.set(ev.a, ev.b, ev.c);
           this.fx.impact(this.tmpVec, PALETTE.impactEnemy);
@@ -1012,17 +1039,9 @@ export class Renderer {
         case EVT.nodeActivated:
           this.feedback.pulse(ev.b, this.nodes[ev.a]?.y ?? 0, ev.c, reduced);
           break;
-        case EVT.enemyShot: {
-          this.tmpVec.set(ev.a, ev.b, ev.c);
-          if (this.presetValue.name === 'high') {
-            this.fx.muzzle(this.tmpVec);
-            this.fx.tracer(this.tmpVec, this.camera.position);
-          } else {
-            this.feedback.flash(this.tmpVec, 0.24, this.camera);
-            this.feedback.trace(this.tmpVec, this.ejectVelocity.copy(this.camera.position).lerp(this.tmpVec, 0.06), this.camera);
-          }
+        case EVT.enemyShot:
+          this.enemyShot(ev, events[i + 1]);
           break;
-        }
         default:
           break; // unknown event types are ignored, never thrown
       }

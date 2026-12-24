@@ -37,21 +37,24 @@ const GRAVITY: f32 = 21.0;
 
 /// Interceptor: la carga arranca a lo sumo `CHARGE_REACH` más allá del anillo de flanqueo.
 const CHARGE_REACH: f32 = 1.2;
-/// Segundos de anticipación de la embestida sobre la velocidad del jugador.
-const DASH_LEAD: f32 = 0.22;
-/// Dispersión del centinela: base contra un blanco quieto, más un extra por m/s del jugador.
+/// Dispersión angular del centinela contra un blanco quieto (rad).
 const SENTINEL_JITTER: f32 = 0.012;
-const SENTINEL_JITTER_PER_SPEED: f32 = 0.0015;
+/// Hasta cuántos segundos se adelanta el centinela a un blanco que cruza su línea de tiro. La bala es
+/// instantánea: adelantarse es fallar. Cada bala sortea lo suyo, así cruzar corriendo falla más que
+/// caminando, a cualquier distancia, y correr hacia él no sirve (la misma regla que Half-Life 2).
+const SENTINEL_OVERLEAD: f32 = 0.16;
 /// Coseno del ángulo frente al jugador. Por debajo (60°) el enemigo está en el costado o la espalda.
 const FLANK_ARC_COS: f32 = 0.5;
 /// Paso angular de la órbita por tick de decisión (rad, a 12 Hz equivale a ~29° por paso).
 const ORBIT_STEP: f32 = 0.5;
 /// Tiempo máximo flanqueando; pasado este plazo carga aunque no esté en el costado.
 const FLANK_MAX: f32 = 6.0;
-/// Tiempo tras el telegrafo en que la embestida sigue viva antes de cortarse (pared o jugador esquivado).
+/// Tiempo tras el telegrafo en que la embestida sigue viva antes de cortarse (la frenó una pared).
 const DASH_MAX: f32 = 0.9;
-/// La embestida apunta un tramo más allá del jugador para que el contacto siempre ocurra.
+/// La embestida apunta un tramo más allá del jugador para no frenarse justo antes de tocarlo.
 const DASH_OVERSHOOT: f32 = 1.5;
+/// Distancia a la que la embestida llegó a su punto; mayor que lo que avanza en un tick (0.2 m).
+const DASH_ARRIVE: f32 = 0.25;
 
 #[derive(Clone, Copy, Debug)]
 pub struct KindDef {
@@ -119,7 +122,7 @@ pub const INTERCEPTOR: KindDef = KindDef {
     attack_range: 1.4,
     preferred_range: 0.0,
     damage: 24.0,
-    telegraph: 0.45,
+    telegraph: 0.6,
     cooldown: 1.3,
     burst: 0,
     burst_interval: 0.0,
@@ -159,7 +162,7 @@ pub struct EnemyContext<'a> {
     pub player_forward: V3,
     pub player_radius: f32,
     pub player_height: f32,
-    /// Velocidad del jugador: la embestida la anticipa y el centinela falla más contra un blanco en movimiento.
+    /// Velocidad del jugador: la embestida la anticipa y el centinela falla contra quien cruza su línea de tiro.
     pub player_vel: V3,
 }
 
@@ -186,7 +189,7 @@ pub struct Enemy {
     pub avoid_dir: f32,
     pub los: bool,
     pub dist: f32,
-    /// Punto de la embestida, fijado al terminar el telegrafo.
+    /// Punto de la embestida, fijado al empezar el telegrafo.
     pub dash_target: V3,
     pub dash_locked: bool,
 }
@@ -324,6 +327,7 @@ impl Enemy {
             ST_FLANK => {
                 if self.ready_to_charge(&d, ctx) {
                     self.set_state(ST_CHARGE);
+                    self.lock_dash(&d, ctx);
                     action = Some(Action::Windup);
                 } else if !self.los && self.state_time >= FLANK_MAX {
                     // El anillo de flanqueo puede caer detrás de una pared: sin línea de visión
@@ -333,11 +337,13 @@ impl Enemy {
             }
             ST_CHARGE if self.state_time >= d.telegraph => {
                 if !self.dash_locked {
-                    self.lock_dash(ctx);
+                    self.lock_dash(&d, ctx);
                 }
+                let spent = self.pos.dist_xz(self.dash_target) <= DASH_ARRIVE
+                    || self.state_time >= d.telegraph + DASH_MAX;
                 if self.dist <= d.attack_range {
                     self.set_state(ST_STRIKE);
-                } else if self.state_time >= d.telegraph + DASH_MAX {
+                } else if spent {
                     self.set_state(ST_RECOVER);
                     self.fire_cd = d.cooldown;
                 }
@@ -367,14 +373,13 @@ impl Enemy {
                         self.burst_left -= 1;
                         self.burst_cd = d.burst_interval;
                         let origin = self.eye();
-                        let target = ctx.player_eye;
+                        let overlead = rng.range(0.0, SENTINEL_OVERLEAD);
+                        let target = ctx.player_eye + self.crossing_velocity(ctx) * overlead;
                         let base = (target - origin).norm_or(forward_from_yaw(self.yaw));
-                        let spread =
-                            SENTINEL_JITTER + SENTINEL_JITTER_PER_SPEED * ctx.player_vel.len_xz();
                         let jitter = v3(
-                            rng.signed(spread),
-                            rng.signed(spread * 0.7),
-                            rng.signed(spread),
+                            rng.signed(SENTINEL_JITTER),
+                            rng.signed(SENTINEL_JITTER * 0.7),
+                            rng.signed(SENTINEL_JITTER),
                         );
                         action = Some(Action::Shot {
                             origin,
@@ -451,7 +456,13 @@ impl Enemy {
             self.steer(target, speed, dt, ctx.arena);
         } else {
             self.apply_gravity(dt, ctx.arena);
-            self.face_towards(ctx.player_feet, dt, 6.0);
+            // Con el rumbo ya fijado, el cuerpo apunta por donde va a pasar, no al jugador.
+            let facing = if self.dash_locked {
+                self.dash_target
+            } else {
+                ctx.player_feet
+            };
+            self.face_towards(facing, dt, 6.0);
         }
 
         if self.state == ST_PATROL {
@@ -495,13 +506,25 @@ impl Enemy {
         on_side || self.state_time >= FLANK_MAX
     }
 
-    fn lock_dash(&mut self, ctx: &EnemyContext) {
-        let toward = (ctx.player_feet - self.pos)
-            .flat()
-            .norm_or(ctx.player_forward);
-        // Anticipa dónde va a estar el jugador cuando llegue la embestida.
-        let lead = ctx.player_vel.flat() * DASH_LEAD;
-        self.dash_target = ctx.player_feet + lead + toward * DASH_OVERSHOOT;
+    /// Parte de la velocidad del jugador que cruza la línea entre los dos; acercarse o alejarse no cuenta.
+    fn crossing_velocity(&self, ctx: &EnemyContext) -> V3 {
+        let line = self.outward(ctx);
+        let vel = ctx.player_vel.flat();
+        vel - line * vel.dot(line)
+    }
+
+    /// Fija el rumbo de la embestida hacia donde estará el jugador si sigue igual. Ocurre junto con el
+    /// aviso: quien no cambia de movimiento recibe el golpe y quien reacciona, por rápido que sea, lo esquiva.
+    fn lock_dash(&mut self, d: &KindDef, ctx: &EnemyContext) {
+        let windup = (d.telegraph - self.state_time).max(0.0);
+        let mut meet = ctx.player_feet;
+        // El encuentro depende del viaje y el viaje del encuentro: dos pasadas bastan a esta distancia.
+        for _ in 0..2 {
+            let run = (self.pos.dist_xz(meet) - d.attack_range).max(0.0);
+            meet = ctx.player_feet + ctx.player_vel.flat() * (windup + run / d.dash_speed);
+        }
+        let toward = (meet - self.pos).flat().norm_or(ctx.player_forward);
+        self.dash_target = meet + toward * DASH_OVERSHOOT;
         self.dash_locked = true;
     }
 

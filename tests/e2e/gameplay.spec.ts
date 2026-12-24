@@ -288,9 +288,9 @@ test('real enemy damage shows its bearing for at least 500 ms of simulation', as
       }
     }
     return null;
-  // Con la IA v5 los golpes a un jugador quieto llegan de a pares: desde el tick 1070 hay un golpe seguido
-  // de más de 54 ticks sin daño, que es lo que esta prueba necesita para medir cuánto dura la flecha.
-  }, { inputLen: INPUT_LEN, damage: EVT.playerDamaged, minTick: 1070 });
+  // Con la IA v6 el primer golpe a un jugador quieto viene seguido de más de 54 ticks sin daño, que es lo que
+  // esta prueba necesita para medir cuánto dura la flecha.
+  }, { inputLen: INPUT_LEN, damage: EVT.playerDamaged, minTick: 1 });
   expect(hit).not.toBeNull();
   const frame = (ticks: number) => page.evaluate(({ ticks, inputLen }) => {
     const app = window.__BREACH__!;

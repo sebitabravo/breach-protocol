@@ -20,7 +20,9 @@ export function hitKindOf(events: readonly WorldEvent[]): HitKind | null {
   return kind;
 }
 
-const PLACED: ReadonlySet<number> = new Set([EVT.wallHit, EVT.enemyDied, EVT.enemyShot, EVT.enemyWindup]);
+const PLACED: ReadonlySet<number> = new Set([
+  EVT.wallHit, EVT.enemyDied, EVT.enemyShot, EVT.enemyMiss, EVT.enemyWindup,
+]);
 
 /** Los eventos del mundo traen dónde ocurrieron en a, b, c. La confirmación de impacto va al centro. */
 export function soundPlace(event: WorldEvent): Point | undefined {
