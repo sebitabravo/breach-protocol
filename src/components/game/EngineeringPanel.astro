@@ -1,0 +1,26 @@
+---
+import { t } from '../../i18n/runtime';
+---
+<aside id="engineering" class="eng" hidden aria-label="Engineering mode">
+  <header class="eng__head">
+    <span class="eng__title">ENGINEERING MODE</span>
+    <span class="chip chip--live" id="eng-status">live</span>
+    <button class="iconbtn iconbtn--sm" data-action="engineering" aria-label={t('eng.closeAria')} data-i18n-aria="eng.closeAria">✕</button>
+  </header>
+  <div class="eng__grid">
+    <div class="eng__metric"><span>fps</span><b id="eng-fps">—</b><i data-i18n="eng.smoothed">{t('eng.smoothed')}</i></div>
+    <div class="eng__metric"><span>frametime p50</span><b id="eng-p50">—</b><i>ms</i></div>
+    <div class="eng__metric"><span>frametime p95</span><b id="eng-p95">—</b><i>ms</i></div>
+    <div class="eng__metric"><span>draw calls</span><b id="eng-calls">—</b><i>frame</i></div>
+    <div class="eng__metric"><span data-i18n="eng.triangles">{t('eng.triangles')}</span><b id="eng-tris">—</b><i data-i18n="eng.visible">{t('eng.visible')}</i></div>
+    <div class="eng__metric"><span>ticks sim</span><b id="eng-ticks">—</b><i>60 hz</i></div>
+    <div class="eng__metric"><span data-i18n="eng.droppedTicks">{t('eng.droppedTicks')}</span><b id="eng-dropped">—</b><i>total</i></div>
+    <div class="eng__metric"><span data-i18n="eng.quality">{t('eng.quality')}</span><b id="eng-quality">—</b><i id="eng-dpr">dpr</i></div>
+    <div class="eng__metric"><span data-i18n="eng.enemies">{t('eng.enemies')}</span><b id="eng-enemies">—</b><i data-i18n="eng.active">{t('eng.active')}</i></div>
+    <div class="eng__metric"><span data-i18n="eng.memory">{t('eng.memory')}</span><b id="eng-mem">—</b><i>heap</i></div>
+    <div class="eng__metric"><span>wasm</span><b id="eng-wasm">—</b><i>kib</i></div>
+    <div class="eng__metric"><span data-i18n="eng.load">{t('eng.load')}</span><b id="eng-load">—</b><i>ms</i></div>
+  </div>
+  <canvas id="eng-graph" class="eng__graph" width="360" height="72" aria-label={t('eng.graphAria')} data-i18n-aria="eng.graphAria"></canvas>
+  <p class="eng__note" id="eng-note" data-i18n="eng.noteDefault">{t('eng.noteDefault')}</p>
+</aside>

@@ -1,0 +1,18 @@
+<!-- Screen-space objective: independent of the HUD's layout zoom. -->
+<svg id="objective-marker" data-mode="hidden" aria-hidden="true">
+  <g id="objective-anchor">
+    <g id="objective-scale">
+      <path class="objective-diamond" d="M0 -11 11 0 0 11 -11 0Z"/>
+      <path class="objective-chevron" id="objective-chevron" d="M-5 -8 4 0 -5 8"/>
+      <foreignObject class="objective-card" x="-67" y="14" width="134" height="32">
+        <div xmlns="http://www.w3.org/1999/xhtml" class="objective-label">
+          <b data-objective-name></b>
+          <span id="hud-objective-distance"></span>
+          <span data-objective-hold hidden></span>
+        </div>
+      </foreignObject>
+    </g>
+  </g>
+</svg>
+<div id="objective-insets" aria-hidden="true"></div>
+<p id="objective-status" role="status"></p>

@@ -151,6 +151,8 @@ export class Renderer {
   private readonly policy: ResolutionPolicy;
   /** performance.now() del draw anterior de juego; alimenta el controlador de escala. */
   private lastFrameAt = 0;
+  /** Milisegundos entre dibujos que pide el tope de cuadros; 0 = sin tope. Lo fija `applySettings`. */
+  drawIntervalMs = 0;
   private frameIndex = 0;
   private lastCalls = 0;
   private lastTriangles = 0;
@@ -860,7 +862,7 @@ export class Renderer {
     // La decisión de un hitch/pausa (Δ > 250 ms) se ignora dentro de la política.
     const now = performance.now();
     if (!this.drawingOrbit && this.lastFrameAt > 0) {
-      const decision = this.policy.sampleRenderSignal(now - this.lastFrameAt);
+      const decision = this.policy.sampleRenderSignal(now - this.lastFrameAt, this.drawIntervalMs);
       if (decision.changed) this.applyAdaptiveScale();
     }
     this.lastFrameAt = now;

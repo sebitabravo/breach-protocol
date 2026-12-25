@@ -1,0 +1,60 @@
+---
+import { t } from '../../i18n/runtime';
+---
+<section id="screen-menu" class="screen screen--menu" aria-label={t('menu.aria')} data-i18n-aria="menu.aria">
+  <aside class="menu__nav">
+    <h1 class="wordmark wordmark--lg menu__wordmark">
+      <span class="menu__wordmark-kicker"><span class="wordmark__slash" aria-hidden="true">//</span> SEBITA</span>
+      <span class="wordmark__text menu__wordmark-title">BREACH PROTOCOL</span>
+    </h1>
+    <p class="menu__tagline" data-i18n="menu.tagline">{t('menu.tagline')}</p>
+    <nav class="menu__list" aria-label={t('menu.aria')} data-i18n-aria="menu.aria">
+      <button class="navitem navitem--primary" data-action="play">
+        <span class="navitem__label" data-i18n="menu.play">{t('menu.play')}</span><span class="navitem__meta" id="menu-play-meta">sector 01</span>
+      </button>
+      <button class="navitem" data-goto="about">
+        <span class="navitem__label" data-i18n="menu.howTo">{t('menu.howTo')}</span><span class="navitem__meta" data-i18n="menu.howToMeta">{t('menu.howToMeta')}</span>
+      </button>
+      <button class="navitem" data-action="settings">
+        <span class="navitem__label" data-i18n="menu.settingsLabel">{t('menu.settingsLabel')}</span><span class="navitem__meta" data-i18n="menu.settingsMeta">{t('menu.settingsMeta')}</span>
+      </button>
+    </nav>
+    <p class="menu__flash" id="menu-flash">
+      <span data-i18n="menu.flashWarning">{t('menu.flashWarning')}</span>
+      <button type="button" class="menu__flash-btn" data-action="reduce-flashes" data-i18n="menu.flashReduce">{t('menu.flashReduce')}</button>
+    </p>
+  </aside>
+
+  <div class="menu__stage">
+    <section class="panel menu__art" aria-labelledby="menu-sector-code">
+      <header class="panel__head">
+        <h2 class="panel__label" id="menu-sector-code"></h2>
+        <span class="panel__label" data-i18n="menu.briefingLabel">{t('menu.briefingLabel')}</span>
+      </header>
+      <div class="menu__sector" aria-hidden="true"><b id="menu-sector-number">01</b></div>
+      <div class="menu__transcript">
+        <span class="menu__prompt" aria-hidden="true">&gt;</span>
+        <p id="menu-briefing"></p>
+        <span id="menu-briefing-reveal" aria-hidden="true" hidden></span>
+      </div>
+      <dl class="menu__survey">
+        <div><dt data-i18n="hud.nodes">{t('hud.nodes')}</dt><dd id="menu-survey-nodes"></dd></div>
+        <div><dt data-i18n="menu.openingDrones">{t('menu.openingDrones')}</dt><dd id="menu-survey-drones"></dd></div>
+        <div><dt data-i18n="menu.estimate">{t('menu.estimate')}</dt><dd id="menu-survey-time"></dd></div>
+        <div><dt data-i18n="menu.sectorCode">{t('menu.sectorCode')}</dt><dd id="menu-survey-code"></dd></div>
+      </dl>
+    </section>
+    <section class="panel menu__status" aria-labelledby="menu-network-title">
+      <header class="panel__head"><h2 class="panel__label" id="menu-network-title" data-i18n="menu.networkStatus">{t('menu.networkStatus')}</h2></header>
+      <ul class="menu__stats" id="menu-network-rows" role="list"></ul>
+    </section>
+  </div>
+
+  <footer class="menufoot">
+    <span data-i18n="menu.build">{t('menu.build')}</span>
+    <span id="menu-record"></span>
+    <span class="menufoot__links">
+      <a class="navlink" href="https://sebita.dev" target="_blank" rel="noreferrer noopener">sebita.dev ↗</a>
+    </span>
+  </footer>
+</section>

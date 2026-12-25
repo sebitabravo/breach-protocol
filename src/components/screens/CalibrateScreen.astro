@@ -1,0 +1,36 @@
+---
+import RangeField from '../ui/RangeField.astro';
+import SwitchField from '../ui/SwitchField.astro';
+import { t } from '../../i18n/runtime';
+---
+<section id="screen-calibrate" class="screen screen--calibrate" aria-label={t('calibrate.aria')} data-i18n-aria="calibrate.aria">
+  <div class="sheet">
+    <header class="sheet__head">
+      <h2 data-i18n="calibrate.title">{t('calibrate.title')}</h2>
+      <p data-i18n="calibrate.subtitle">{t('calibrate.subtitle')}</p>
+    </header>
+    <div class="calib">
+      <ol class="calib__steps">
+        <li><span class="calib__n">01</span><div><b data-i18n="calibrate.stepMoveTitle">{t('calibrate.stepMoveTitle')}</b><p data-i18n="calibrate.stepMoveBody">{t('calibrate.stepMoveBody')}</p></div></li>
+        <li><span class="calib__n">02</span><div><b data-i18n="calibrate.stepLookTitle">{t('calibrate.stepLookTitle')}</b><p data-i18n="calibrate.stepLookBody">{t('calibrate.stepLookBody')}</p></div></li>
+        <li><span class="calib__n">03</span><div><b data-i18n="calibrate.stepShootTitle">{t('calibrate.stepShootTitle')}</b><p data-i18n="calibrate.stepShootBody">{t('calibrate.stepShootBody')}</p></div></li>
+      </ol>
+      <div class="calib__form">
+        <fieldset class="field">
+          <legend data-i18n="calibrate.hand">{t('calibrate.hand')}</legend>
+          <div class="segmented" role="radiogroup" aria-label={t('calibrate.hand')} data-i18n-aria="calibrate.hand">
+            <button class="seg is-active" role="radio" aria-checked="true" data-handedness="right" data-i18n="calibrate.right">{t('calibrate.right')}</button>
+            <button class="seg" role="radio" aria-checked="false" data-handedness="left" data-i18n="calibrate.left">{t('calibrate.left')}</button>
+          </div>
+        </fieldset>
+        <RangeField id="calib-sens" label="calibrate.sensitivity" min={0.2} max={3} step={0.05} value={1} shown="1.00×" />
+        <SwitchField id="calib-invert" label="calibrate.invertY" />
+        <SwitchField id="calib-autoreload" label="calibrate.autoReload" checked />
+        <SwitchField id="calib-aimassist" label="calibrate.aimAssist" checked />
+      </div>
+    </div>
+    <footer class="sheet__foot">
+      <button class="btn btn--ghost" data-goto="menu" data-i18n="calibrate.back">{t('calibrate.back')}</button>
+    </footer>
+  </div>
+</section>

@@ -5,6 +5,7 @@
  * módulo aplica. Idempotente: puede correr ante cada cambio y ante cada
  * detección de dispositivo.
  */
+import { frameIntervalMs } from './loop';
 import type { AudioManager } from '../audio/audio';
 import type { InputManager } from '../input/input';
 import type { Renderer } from '../render/renderer';
@@ -44,6 +45,7 @@ export function applySettings(ctx: SettingsApplyContext, settings: Settings): vo
 
   if (ctx.renderer) {
     ctx.quality.setManual(settings.quality as Quality);
+    ctx.renderer.drawIntervalMs = frameIntervalMs(settings.frameRate);
     ctx.renderer.setGfx(gfxOverridesOf(settings));
     ctx.renderer.setQuality(ctx.quality.preset, ctx.dprCap);
     ctx.renderer.resize();

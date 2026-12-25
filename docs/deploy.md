@@ -45,8 +45,8 @@ contract therefore compiles as written with the exact 2.4.1 pin.
 
 Still unverified, because none of it has run on Vercel:
 
-- Whether Vercel accepts a root `Cargo.toml` that sits next to a Vite `package.json`, and
-  whether framework detection still picks Vite.
+- Whether Vercel accepts a root `Cargo.toml` that sits next to an Astro `package.json`, and
+  which framework preset it detects. The build command and output directory are set explicitly.
 - Whether the Rust builder can resolve path dependencies outside `api/` (`server/`, `core/`).
   The whole repo is uploaded or cloned, so the files are present; the resolution is not tested.
 - Whether Vercel ignores `api/tests/*.rs` when discovering functions. Cargo does not
@@ -166,7 +166,7 @@ export PATH="$HOME/.bun/bin:$HOME/.cargo/bin:$PATH" && bun run build
 ```
 
 El comando compila el wasm con Cargo a través de `scripts/build-wasm.mjs`, luego ejecuta
-`bunx tsc --noEmit` y `bunx vite build`. `core/` usa su propio manifiesto, así que la exclusión
+`bunx tsc --noEmit` y `bunx vp exec astro build`. `core/` usa su propio manifiesto, así que la exclusión
 del workspace raíz no afecta la compilación del wasm.
 
 Medición previa en macOS aarch64 (no en Vercel): los binarios de la API tardaron unos 14 s
@@ -238,7 +238,7 @@ Caching:
 
 - `/bp_core.wasm` has no content hash in its name, so it is **not** `immutable`. It uses
   `max-age=0, must-revalidate`. Caching it longer could pair a new JS bundle with an old wasm.
-- JS and CSS under `/assets/` are content-hashed by Vite, so they are `immutable` for a year. Model atlases and baked
+- JS and CSS under `/assets/` are content-hashed by the Astro build, so they are `immutable` for a year. Model atlases and baked
   light carry their version in `?v=` and get the same rule. Everything else under `textures/`, `light/` and `hdri/`
   keeps its name when it changes, so it is cached for a day and revalidated in the background for a week.
 - API responses: `POST` and all errors are `no-store`. `GET /api/leaderboard` is

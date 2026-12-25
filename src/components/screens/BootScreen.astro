@@ -1,0 +1,24 @@
+---
+import { t } from '../../i18n/runtime';
+---
+<section id="screen-boot" class="screen screen--boot" aria-label={t('boot.ariaLoading')} data-i18n-aria="boot.ariaLoading">
+  <div class="boot">
+    <div class="wordmark wordmark--lg">
+      <span class="wordmark__slash">//</span>
+      <span class="wordmark__text">SEBITA<span class="wordmark__colon">:</span> BREACH<br />PROTOCOL</span>
+    </div>
+    <p class="boot__tagline" data-i18n="boot.tagline">{t('boot.tagline')}</p>
+    <div class="boot__checks" id="boot-checks">
+      <div class="check" data-check="wasm"><span class="check__dot"></span><span data-i18n="boot.checkWasm">{t('boot.checkWasm')}</span></div>
+      <div class="check" data-check="webgl2"><span class="check__dot"></span><span data-i18n="boot.checkWebgl2">{t('boot.checkWebgl2')}</span></div>
+      <div class="check" data-check="arena"><span class="check__dot"></span><span data-i18n="boot.checkArena">{t('boot.checkArena')}</span></div>
+      <div class="check" data-check="audio"><span class="check__dot"></span><span data-i18n="boot.checkAudio">{t('boot.checkAudio')}</span></div>
+    </div>
+    <div class="boot__bar"><i id="boot-progress"></i></div>
+    <p class="boot__meta" id="boot-meta" role="status" data-i18n="boot.metaInit">{t('boot.metaInit')}</p>
+    <p class="boot__slow" id="boot-slow" role="status" hidden></p>
+    <div class="hero__actions">
+      <button class="btn btn--ghost" id="boot-retry" data-action="retry" hidden data-i18n="boot.retry">{t('boot.retry')}</button>
+    </div>
+  </div>
+</section>

@@ -7,13 +7,13 @@
  * módulo conserva las dos puertas históricas para sus consumidores:
  *
  * - `QualityController`: la puerta del shell. El loop le pasa el frame time;
- *   sin opciones adopta/renueva la política viva compartida con el renderer.
+ *   sin opciones adopta la política viva compartida con el renderer.
  * - `AdaptiveScale`: la puerta compat para tests que inyectan una escala
  *   aparte; siempre construye una política privada.
  *
  * Ambas delegan sin decidir nada: cada método es un paso directo a la política.
  */
-import { claimResolutionPolicy, probeGfxSignature, ResolutionPolicy, type AdaptiveReadout, type QualityChange, type QualitySetting, type ResolvedQuality, type ResolutionPolicyOptions, type ScaleDecision } from './resolution-policy';
+import { probeGfxSignature, ResolutionPolicy, sharedResolutionPolicy, type AdaptiveReadout, type QualityChange, type QualitySetting, type ResolvedQuality, type ResolutionPolicyOptions, type ScaleDecision } from './resolution-policy';
 
 export type { QualitySetting, ResolvedQuality, QualityChange, AdaptiveReadout, ScaleDecision };
 export { probeGfxSignature };
@@ -55,10 +55,9 @@ export class QualityController {
   private readonly policy: ResolutionPolicy;
 
   constructor(initial: QualitySetting = 'auto', options?: QualityOptions) {
-    // Sin opciones: la vía de producción — la política viva, compartida con el
-    // renderer; un recreado del shell (goToMenu) la devuelve a estado fresco.
+    // Sin opciones: la vía de producción — la política viva, compartida con el renderer.
     // Con opciones (tests): política privada, aislada.
-    this.policy = options === undefined ? claimResolutionPolicy(initial) : new ResolutionPolicy(initial, options);
+    this.policy = options === undefined ? sharedResolutionPolicy(initial) : new ResolutionPolicy(initial, options);
   }
 
   get setting(): QualitySetting {
@@ -100,7 +99,7 @@ export interface AdaptiveScaleOptions {
   upThresholdMs?: number;
   /** Ventanas consecutivas perdiendo el presupuesto antes del primer recorte (blindaje anti-hitch). */
   windowsToShed?: number;
-  /** Ventanas de calentamiento ignoradas al arrancar (stall de boot/transición). Producción: 2. */
+  /** Ventanas de calentamiento ignoradas tras cada reinicio (stall de boot/transición). Producción: 2. */
   windowsToWarmup?: number;
   /** Paso de recorte multiplicativo por ventana confirmada. 0.85: rápido. */
   downFactor?: number;

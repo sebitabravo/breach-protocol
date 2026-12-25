@@ -429,7 +429,7 @@ Guardar además versión original (en `art-source/` o almacenamiento de desarrol
 | Capa | Elección | Justificación / condición |
 |---|---|---|
 | Lenguaje | **TypeScript strict** | Contratos, legibilidad, tipado de configuración y eventos. |
-| Build | **Vite** | Aplicación web estática, chunks y buen ciclo de desarrollo. |
+| Build | **Astro + Vite+** | Página estática, chunks y buen ciclo de desarrollo. Ver [ADR 0009](docs/adr/0009-astro-and-vite-plus.md). |
 | Render | **Three.js / WebGL2** | 3D en navegador con control explícito de la escena y profiling. **No WebGPU obligatorio** en MVP. |
 | Simulación | TS puro + `requestAnimationFrame` + **paso fijo** | Reglas testeables desacopladas de la GPU y Hz del monitor. |
 | Física personaje | **Capsule + Octree/AABB** con primitivas compatibles de Three.js, colisión simple | El MVP no justifica introducir WASM/solver complejo si no hay físicas dinámicas. |
@@ -464,8 +464,7 @@ breach-protocol/
 ├── THIRD_PARTY_NOTICES.md
 ├── CHANGELOG.md
 ├── package.json / bun.lock
-├── tsconfig.json / vite.config.ts
-├── index.html
+├── tsconfig.json / astro.config.mjs / vite.config.ts
 ├── public/
 │   ├── fonts/                      # Solo archivos con licencia revisada
 │   ├── icons/

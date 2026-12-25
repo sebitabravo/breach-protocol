@@ -1,0 +1,12 @@
+---
+import { t } from '../../i18n/runtime';
+---
+<section id="rotate-gate" class="rotate-gate" role="alertdialog" aria-modal="true" aria-labelledby="rotate-gate-title" aria-describedby="rotate-gate-body" hidden>
+  <svg class="rotate-gate__icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect class="rotate-gate__phone" x="22" y="10" width="20" height="36" rx="3"/>
+    <path d="M12 44a24 24 0 0 0 14 13M12 44l-1 7M12 44l7 1"/>
+  </svg>
+  <h2 id="rotate-gate-title" data-i18n="gate.title">{t('gate.title')}</h2>
+  <p id="rotate-gate-body" data-i18n="gate.body">{t('gate.body')}</p>
+  <button class="btn btn--ghost" data-action="gate-menu" data-i18n="gate.menu">{t('gate.menu')}</button>
+</section>

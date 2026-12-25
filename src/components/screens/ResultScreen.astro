@@ -1,0 +1,55 @@
+---
+import { t } from '../../i18n/runtime';
+---
+<section id="screen-result" class="screen screen--page" aria-label={t('results.aria')} data-i18n-aria="results.aria">
+  <div class="page page--result">
+    <header class="result__head">
+      <div>
+        <p class="eyebrow" id="result-eyebrow"></p>
+        <h2 id="result-title">PARTIDA COMPLETADA</h2>
+      </div>
+      <div class="grade" id="result-grade">S</div>
+    </header>
+    <div class="result__grid">
+      <div class="panel result__score">
+        <span class="hud__kicker" data-i18n="results.scoreTotal">{t('results.scoreTotal')}</span>
+        <strong id="result-score">0</strong>
+        <span class="result__record" id="result-record" hidden data-i18n="results.record">{t('results.record')}</span>
+        <p class="result__unlock" id="result-unlock" hidden></p>
+      </div>
+      <dl class="panel result__stats">
+        <div><dt data-i18n="results.kills">{t('results.kills')}</dt><dd id="result-kills">0</dd></div>
+        <div><dt data-i18n="results.accuracy">{t('results.accuracy')}</dt><dd id="result-accuracy">0%</dd></div>
+        <div><dt data-i18n="results.nodes">{t('results.nodes')}</dt><dd id="result-nodes">0/3</dd></div>
+        <div><dt data-i18n="results.time">{t('results.time')}</dt><dd id="result-time">0:00</dd></div>
+        <div><dt data-i18n="results.damage">{t('results.damage')}</dt><dd id="result-damage">0</dd></div>
+        <div><dt data-i18n="results.control">{t('results.control')}</dt><dd id="result-input">mouse</dd></div>
+      </dl>
+    </div>
+    <div class="result__timebar"><i id="result-timebar"></i></div>
+
+    <section class="panel board-submit" id="result-board" data-state="idle" aria-live="polite">
+      <div class="board-submit__head">
+        <span class="panel__label" data-i18n="results.board">{t('results.board')}</span>
+        <span class="board-submit__where" id="board-where">—</span>
+      </div>
+      <p class="board-submit__text" id="board-text" role="status" aria-live="polite" data-i18n="results.idleText">{t('results.idleText')}</p>
+      <p class="board-submit__text" id="result-prefix" hidden data-i18n="results.truncated">{t('results.truncated')}</p>
+      <div class="board-submit__rank" id="board-rank" hidden></div>
+      <div class="board-submit__form" id="board-form">
+        <label class="field" for="board-name">
+          <span class="field__label"><span data-i18n="results.operator">{t('results.operator')}</span> <span class="mono-dim" data-i18n="results.operatorHint">{t('results.operatorHint')}</span></span>
+          <input id="board-name" class="input" type="text" maxlength="16" autocomplete="nickname" spellcheck="false" />
+        </label>
+        <button class="btn btn--primary" data-action="submit-board" id="board-send" data-i18n="results.send">{t('results.send')}</button>
+      </div>
+    </section>
+
+    <footer class="page__foot">
+      <button class="btn btn--ghost" data-action="menu" data-i18n="results.menuBtn">{t('results.menuBtn')}</button>
+      <button class="btn btn--ghost" data-goto="leaderboard" data-i18n="results.leaderboardBtn">{t('results.leaderboardBtn')}</button>
+      <button class="btn btn--ghost" data-action="restart" data-i18n="results.repeat">{t('results.repeat')}</button>
+      <button class="btn btn--primary" data-action="next-sector" id="result-next" hidden data-i18n="results.nextSector">{t('results.nextSector')}</button>
+    </footer>
+  </div>
+</section>

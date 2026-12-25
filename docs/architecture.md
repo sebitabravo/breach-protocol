@@ -26,6 +26,11 @@ core/src/               Rust — núcleo de simulación (std y libm para matemá
   lib.rs                exportaciones C planas (sin wasm-bindgen)
 
 src/
+  pages/index.astro     página única: compone las pantallas y carga la entrada
+  layouts/              documento HTML, metadatos, precargas y estilos
+  components/screens/   una pantalla por archivo
+  components/game/      HUD, controles táctiles, avisos y panel de ingeniería
+  components/ui/        campos de ajustes y ficha de sector
   main.ts               composition root: instancia GameApp y arranca el boot
   core/game.ts          máquina de pantallas, loop, wiring de UI y eventos
   core/loop.ts          acumulador de paso fijo (1/60 s, clamping, ticks descartados)

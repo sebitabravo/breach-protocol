@@ -1,0 +1,31 @@
+---
+import SectorCard from '../ui/SectorCard.astro';
+import { t } from '../../i18n/runtime';
+---
+<section id="screen-sectors" class="screen screen--page" aria-label={t('sectors.aria')} data-i18n-aria="sectors.aria">
+  <div class="page">
+    <header class="page__head">
+      <p class="eyebrow" data-i18n="sectors.eyebrow">{t('sectors.eyebrow')}</p>
+      <h2 data-i18n="sectors.title">{t('sectors.title')}</h2>
+      <p data-i18n="sectors.subtitle">{t('sectors.subtitle')}</p>
+    </header>
+    <div class="sector-grid">
+      <SectorCard index={0}>
+        <rect x="4" y="4" width="16" height="16" rx="2" />
+        <path d="M9 20V8h6v12m-2-6h2" />
+      </SectorCard>
+      <SectorCard index={1} locked>
+        <path d="M12 2v20M3.34 7l17.32 10m0-10L3.34 17M9 4l3 3 3-3M9 20l3-3 3 3" />
+      </SectorCard>
+      <SectorCard index={2} locked>
+        <rect x="4" y="4" width="16" height="5" rx="1" />
+        <rect x="4" y="10" width="16" height="5" rx="1" />
+        <rect x="4" y="16" width="16" height="5" rx="1" />
+        <path d="M7 6.5h2m-2 6h2m-2 6h2" />
+      </SectorCard>
+    </div>
+    <footer class="page__foot">
+      <button class="btn btn--ghost" data-goto="menu" data-i18n="sectors.back">{t('sectors.back')}</button>
+    </footer>
+  </div>
+</section>

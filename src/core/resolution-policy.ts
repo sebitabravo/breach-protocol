@@ -13,8 +13,8 @@
  * Los dos puertos existen porque las dos ventanas miden en puntos distintos:
  * - `sample(frameMs, now, cpuMs?, adaptive?)`: la ventana del preset (45 en
  *   producción), alimentada por el reloj del loop.
- * - `sampleRenderSignal(frameMs)`: la ventana de escala (20 en producción),
- *   alimentada por el intervalo real de rAF en `Renderer.draw`.
+ * - `sampleRenderSignal(frameMs, targetMs)`: la ventana de escala (20 en producción),
+ *   alimentada por el intervalo entre dibujos en `Renderer.draw`.
  *
  * Precedencia codificada (en `sample`):
  * 1. Elección manual del jugador: gana sobre todo; la señal no la toca.
@@ -30,12 +30,16 @@
  * y persistencia son exactamente los medidos en las suites previas.
  */
 import { hashGpuSignature, loadGfxTierRecord, saveGfxTierRecord, type StorageLike, type VerifiedTier } from './settings';
+import { frameIntervalMs } from './loop';
 import { safeStorage } from './storage';
 
 export type QualitySetting = 'auto' | 'low' | 'medium' | 'high';
 export type ResolvedQuality = 'low' | 'medium' | 'high';
 
 const ORDER: ResolvedQuality[] = ['low', 'medium', 'high'];
+
+/** Intervalo a 60 fps: los umbrales de la escala están expresados contra este presupuesto. */
+const BUDGET_MS = frameIntervalMs('60');
 
 export interface QualityChange {
   changed: boolean;
@@ -122,7 +126,7 @@ export interface ResolutionPolicyOptions {
   scaleUpThresholdMs?: number;
   /** Ventanas consecutivas perdiendo el presupuesto antes del primer recorte. */
   windowsToShed?: number;
-  /** Ventanas de calentamiento ignoradas al arrancar (stall de boot/transición). Producción: 2. */
+  /** Ventanas de calentamiento ignoradas tras cada reinicio (stall de boot/transición). Producción: 2. */
   windowsToWarmup?: number;
   /** Paso de recorte multiplicativo por ventana confirmada. Producción: 0.85. */
   downFactor?: number;
@@ -140,9 +144,8 @@ function quantizeScale(value: number): number {
 }
 
 /**
- * El nivel persistido se oferta una sola vez por carga de página: los recreados
- * del shell (goToMenu) vuelven al arranque clásico, y solo un boot posterior
- * salta la escalada. Inyectable en tests vía `applyVerified`.
+ * El nivel persistido se oferta una sola vez por carga de página: después manda
+ * lo que la sesión fue midiendo. Inyectable en tests vía `applyVerified`.
  */
 let gfxTierOfferedThisBoot = false;
 
@@ -241,6 +244,7 @@ export class ResolutionPolicy {
   private readonly scaleDown: number;
   private readonly scaleUp: number;
   private readonly windowsToShed: number;
+  private readonly windowsToWarmup: number;
   private readonly downFactor: number;
   private readonly upFactor: number;
   private readonly scaleFloor: number;
@@ -263,7 +267,8 @@ export class ResolutionPolicy {
   private readonly noneScaleDecision: ScaleDecision = { changed: false, scale: 1, atFloor: false, reason: 'none' };
 
   constructor(initial: QualitySetting = 'auto', options: ResolutionPolicyOptions = {}) {
-    this.freshDecisionState(initial);
+    this.mode = initial;
+    this.presetValue = initial === 'auto' ? 'medium' : initial;
     this.presetWindowSize = options.windowSize ?? 45;
     this.downThresholdMs = options.downThresholdMs ?? 22;
     this.upThresholdMs = options.upThresholdMs ?? 12;
@@ -280,15 +285,15 @@ export class ResolutionPolicy {
     this.scaleDown = options.scaleDownThresholdMs ?? 22;
     this.scaleUp = options.scaleUpThresholdMs ?? 18.5;
     this.windowsToShed = Math.max(1, options.windowsToShed ?? 2);
-    this.warmupLeft = Math.max(0, options.windowsToWarmup ?? 2);
+    this.windowsToWarmup = Math.max(0, options.windowsToWarmup ?? 2);
+    this.warmupLeft = this.windowsToWarmup;
     this.downFactor = Math.min(1, Math.max(0.5, options.downFactor ?? 0.85));
     this.upFactor = Math.min(2, Math.max(1, options.upFactor ?? 1.05));
     this.scaleFloor = Math.max(0.1, Math.min(1, options.floor ?? 0.5));
     this.scaleCeiling = options.ceiling ?? 1;
     this.scaleValue = quantizeScale(Math.min(this.scaleCeiling, Math.max(this.scaleFloor, 1)));
     if (this.mode === 'auto' && this.storage && options.applyVerified !== false) {
-      // Solo el primer arranque de la página oferta el nivel persistido (los
-      // recreados del shell vuelven a la escalada clásica).
+      // Solo el primer arranque de la página oferta el nivel persistido.
       if (options.applyVerified === true || !gfxTierOfferedThisBoot) {
         if (options.applyVerified !== true) gfxTierOfferedThisBoot = true;
         this.signatureValue = this.captureSignature();
@@ -302,27 +307,6 @@ export class ResolutionPolicy {
       }
     }
     this.refreshReason();
-  }
-
-  /**
-   * Estado de decisión nuevo: exactamente lo que un `QualityController` recién
-   * construido tendría. El shell recrea su controlador al volver al menú
-   * (goToMenu) y ambas vías — primer arranque o recreado — pasan por acá.
-   */
-  private freshDecisionState(initial: QualitySetting): void {
-    this.mode = initial;
-    this.presetValue = initial === 'auto' ? 'medium' : initial;
-    this.samples.length = 0;
-    this.cpuSamples.length = 0;
-    this.goodViaCpuOnly = false;
-    this.blockedUntil.low = 0;
-    this.blockedUntil.medium = 0;
-    this.blockedUntil.high = 0;
-    this.badWindows = 0;
-    this.goodWindows = 0;
-    this.lastChangeAt = 0;
-    this.signatureValue = null;
-    this.bootFromPersisted = false;
   }
 
   /** Firma del arranque actual; un navegador hostil devuelve `null` y no hay caché. */
@@ -461,14 +445,17 @@ export class ResolutionPolicy {
   }
 
   /**
-   * Puerto de la escala: un frame real de rAF desde el draw del renderer.
+   * Puerto de la escala: el intervalo entre dos dibujos, desde el draw del renderer.
+   * `targetMs` es el intervalo que pide el tope de cuadros del jugador. Con un tope de 30 los
+   * dibujos llegan cada 33 ms aunque el equipo esté holgado: la señal se mide contra ese
+   * intervalo. Los topes de 60 o más conservan el presupuesto de 60 fps.
    * EMA > down (22 ms): ventana que pierde el presupuesto. Tras `windowsToShed`
    * ventanas consecutivas, recorta `scale *= downFactor` (rápido) hasta el piso.
    * EMA ≤ up (18.5 ms, incluye el intervalo de un display atado a vsync): holgura
    * sostenida; recupera `scale *= upFactor` (lento) hasta el techo. En la banda
    * muerta nada se mueve: una escena estable se asienta donde su EMA decae a la banda.
    */
-  sampleRenderSignal(frameMs: number): ScaleDecision {
+  sampleRenderSignal(frameMs: number, targetMs = BUDGET_MS): ScaleDecision {
     const none = (): ScaleDecision => {
       this.noneScaleDecision.scale = this.scaleValue;
       this.noneScaleDecision.atFloor = this.atFloor;
@@ -487,7 +474,8 @@ export class ResolutionPolicy {
       }
       return none();
     }
-    this.emaValue = this.emaValue === null ? frameMs : this.emaValue + this.emaAlpha * (frameMs - this.emaValue);
+    const signal = frameMs * BUDGET_MS / Math.max(BUDGET_MS, targetMs);
+    this.emaValue = this.emaValue === null ? signal : this.emaValue + this.emaAlpha * (signal - this.emaValue);
     if (++this.samplesInWindow < this.scaleWindow) return none();
     this.samplesInWindow = 0;
 
@@ -533,22 +521,16 @@ export class ResolutionPolicy {
     return { changed: false, preset: this.presetValue, reason: 'none' };
   }
 
-  /** Reinicia la señal de escala y vuelve a la escala dada (nuevo preset, cambio manual). */
+  /**
+   * Reinicia la señal de escala y vuelve a la escala dada (nueva partida, nuevo preset, cambio manual).
+   * Rearma el calentamiento: cada reinicio trae su propio tirón, y uno solo bastaba para recortar.
+   */
   resetScale(scale = this.scaleCeiling): void {
+    this.warmupLeft = this.windowsToWarmup;
     this.emaValue = null;
     this.samplesInWindow = 0;
     this.badStreak = 0;
     this.scaleValue = quantizeScale(Math.min(this.scaleCeiling, Math.max(this.scaleFloor, Number.isFinite(scale) ? scale : this.scaleCeiling)));
-    this.refreshReason();
-  }
-
-  /**
-   * Recreado del shell (goToMenu): estado de decisión fresco, exactamente como un controlador
-   * recién construido. La oferta del nivel persistido sigue gobernada por el flag de boot,
-   * así que un recreado vuelve a la escalada clásica, igual que antes del refactor.
-   */
-  freshShell(initial: QualitySetting): void {
-    this.freshDecisionState(initial);
     this.refreshReason();
   }
 
@@ -593,18 +575,8 @@ export class ResolutionPolicy {
  */
 let sharedPolicy: ResolutionPolicy | null = null;
 
-/** Puerto del shell: crea la política viva o devuelve el control a un estado fresco (goToMenu). */
-export function claimResolutionPolicy(initial: QualitySetting = 'auto'): ResolutionPolicy {
-  if (!sharedPolicy) {
-    sharedPolicy = new ResolutionPolicy(initial);
-    return sharedPolicy;
-  }
-  sharedPolicy.freshShell(initial);
-  return sharedPolicy;
-}
-
-/** Puerto del renderer: adopta la política viva sin tocar su estado. */
-export function sharedResolutionPolicy(): ResolutionPolicy {
-  sharedPolicy ??= new ResolutionPolicy();
+/** La política viva, que dura toda la carga de la página. `initial` solo cuenta en la primera llamada: la del shell. */
+export function sharedResolutionPolicy(initial: QualitySetting = 'auto'): ResolutionPolicy {
+  sharedPolicy ??= new ResolutionPolicy(initial);
   return sharedPolicy;
 }

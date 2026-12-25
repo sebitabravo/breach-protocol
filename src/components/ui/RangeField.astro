@@ -1,0 +1,21 @@
+---
+import type { CatalogKey } from '../../i18n/catalog';
+import { t } from '../../i18n/runtime';
+
+interface Props {
+  id: string;
+  label: CatalogKey;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  /** Valor ya formateado que se ve antes de que el formulario tome el control. */
+  shown: string;
+}
+
+const { id, label, shown, ...range } = Astro.props;
+---
+<label class="field" for={id}>
+  <span class="field__label"><span data-i18n={label}>{t(label)}</span> <b id={`${id}-val`}>{shown}</b></span>
+  <input id={id} type="range" {...range} />
+</label>

@@ -1,0 +1,43 @@
+---
+import { t } from '../../i18n/runtime';
+---
+<section id="screen-about" class="screen screen--about" aria-label={t('about.aria')} data-i18n-aria="about.aria">
+  <div class="sheet sheet--wide">
+    <header class="sheet__head">
+      <h2 data-i18n="about.title">{t('about.title')}</h2>
+      <p data-i18n="about.subtitle">{t('about.subtitle')}</p>
+    </header>
+    <div class="about-grid">
+      <article class="card">
+        <h3><span class="card__n">01</span> <span data-i18n="about.card1Title">{t('about.card1Title')}</span></h3>
+        <p data-i18n="about.card1Body">{t('about.card1Body')}</p>
+        <p class="mono-dim" data-i18n="about.card1Meta">{t('about.card1Meta')}</p>
+      </article>
+      <article class="card">
+        <h3><span class="card__n">02</span> <span data-i18n="about.card2Title">{t('about.card2Title')}</span></h3>
+        <p data-i18n="about.card2Body">{t('about.card2Body')}</p>
+        <p class="mono-dim" data-i18n="about.card2Meta">{t('about.card2Meta')}</p>
+      </article>
+      <article class="card">
+        <h3><span class="card__n">03</span> <span data-i18n="about.card3Title">{t('about.card3Title')}</span></h3>
+        <p><span data-i18n="about.card3Body1">{t('about.card3Body1')}</span> <code>Float32Array</code> <span data-i18n="about.card3Body2">{t('about.card3Body2')}</span> <i>JSON</i> <span data-i18n="about.card3Body3">{t('about.card3Body3')}</span></p>
+        <p class="mono-dim">bp_snapshot_ptr() + protocol.ts</p>
+      </article>
+      <article class="card">
+        <h3><span class="card__n">04</span> <span data-i18n="about.card4Title">{t('about.card4Title')}</span></h3>
+        <p data-i18n="about.card4Body">{t('about.card4Body')}</p>
+        <p class="mono-dim">docs/api-contract.md</p>
+      </article>
+    </div>
+    <!-- P4: "Cómo jugar" aloja la práctica y la repetición del tutorial (decisión del
+         owner). Rutas que ya existen: handleAction('practice' | 'tutorial-replay'). -->
+    <div class="hero__actions">
+      <button class="btn btn--ghost" data-action="practice" data-i18n="hud.practiceName">{t('hud.practiceName')}</button>
+      <button class="btn btn--ghost" data-action="tutorial-replay" data-i18n="pause.tutorialReplay">{t('pause.tutorialReplay')}</button>
+    </div>
+    <footer class="sheet__foot">
+      <button class="btn btn--ghost" data-goto="menu" data-i18n="about.back">{t('about.back')}</button>
+      <button class="btn btn--primary" data-action="mission" data-i18n="about.missionBtn">{t('about.missionBtn')}</button>
+    </footer>
+  </div>
+</section>

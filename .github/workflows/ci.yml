@@ -39,6 +39,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.4'
@@ -57,7 +60,7 @@ jobs:
         run: bun run typecheck
       - name: Unit tests (Vitest)
         run: bun run test:unit
-      - name: Build (wasm + tsc + vite)
+      - name: Build (wasm + tsc + astro)
         run: bun run build
 
   # En macOS porque el runner expone Metal: con WebGL por software la suite tardaba 80 minutos en Ubuntu
@@ -68,6 +71,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.4'
