@@ -100,3 +100,49 @@ test('an idle visit adds the orbit without hiding the menu for a boot screen', a
   }), { timeout: 30_000 }).toBeGreaterThan(0);
   expect(await page.evaluate(() => [...Reflect.get(window, 'bootScreens')])).toEqual(['shell', 'menu']);
 });
+
+test('a first tap before the menu module arrives starts the match exactly once', async ({ page }) => {
+  await seedStorage(page, { tutorialSeen: true });
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  // The small, same-origin listener runs before the menu. Hold every bundled module.
+  await page.route(/\/assets\/[^/]+\.js$/, async (route) => {
+    await hold;
+    await route.continue();
+  });
+
+  try {
+    await page.goto('/', { waitUntil: 'commit' });
+    const app = page.locator('#app');
+    const play = page.locator('#screen-menu [data-action="play"]');
+    await expect(play).toBeVisible();
+    expect(await app.getAttribute('data-shell-ready')).toBeNull();
+    await play.tap();
+    await expect(app).toHaveAttribute('data-screen', 'boot');
+    await expect(play).toBeHidden();
+    release();
+    await expect(app).toHaveAttribute('data-screen', 'playing', { timeout: 30_000 });
+    await expect(page.locator('[data-queued-intent]')).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
+
+test('a phone draws the menu without downloading the arena artwork until play', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await seedStorage(page, { tutorialSeen: true });
+  const art: string[] = [];
+  page.on('request', (request) => {
+    if (/\.(hdr|ktx2|glb)$/.test(request.url())) art.push(request.url());
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => {
+    const game = window.__BREACH__;
+    return game && Reflect.get(game, 'renderer')?.calls > 0;
+  });
+  await expect(page.locator('#app')).toHaveAttribute('data-screen', 'menu');
+  expect(art).toEqual([]);
+  await page.locator('#screen-menu [data-action="play"]').tap();
+  await expect(page.locator('#app')).toHaveAttribute('data-screen', 'playing');
+  await expect.poll(() => art.length).toBeGreaterThan(0);
+});

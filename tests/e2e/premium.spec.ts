@@ -106,11 +106,14 @@ async function setup(page: Page) {
   await mockApi(page, {});
   await page.goto('/');
   await screenIs(page, 'menu');
+  return errors;
+}
+
+async function waitForArenaArt(page: Page) {
   await page.waitForFunction(() => {
     const { renderer } = window.__BREACH__ as unknown as { renderer: Renderer };
     return Reflect.get(renderer, 'scene').environment && Reflect.get(renderer, 'surfaces').materials.slice(0, 3).every((m: { map: unknown }) => m.map);
   });
-  return errors;
 }
 
 type Point = { x: number; y: number };
@@ -147,6 +150,7 @@ async function withinViewport(page: Page, screen: string, selectors: string, req
 test('Sector 01 uses real collider hits and bounded renderer counters', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const errors = await setup(page);
+  await waitForArenaArt(page);
   // P4: la práctica vive en "Cómo jugar" desde el menú.
   await page.locator('#screen-menu [data-goto="about"]').tap();
   await screenIs(page, 'about');
@@ -447,6 +451,7 @@ test.describe('landing shell', () => {
 
   test('every secondary navigation label meets WCAG contrast over the arena', async ({ page }) => {
     await setup(page);
+    await waitForArenaArt(page);
     await stepMenuOrbit(page);
     for (const whiteBackdrop of [false, true]) {
       const source = whiteBackdrop ? 'white backdrop stress test' : 'live arena';
@@ -462,6 +467,7 @@ test.describe('landing shell', () => {
   test('the composited arena survives an explicit menu orbit step outside the cards', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await setup(page);
+    await waitForArenaArt(page);
     await stepMenuOrbit(page);
     const live = await sampleMenuBackdrop(page);
     expect.soft(await stepMenuOrbit(page), 'the second renderOrbit call advances the camera').toBe(true);
@@ -628,6 +634,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]
   test(`${width}×${height}: mission screens and HUD fit`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const errors = await setup(page);
+    if (width >= 960) await waitForArenaArt(page);
     if (width === 1280) await shot(page, 'menu');
     const howTo = await withinViewport(page, '#screen-menu', 'button, .menu__wordmark, .menu__art, .menu__status, .menufoot', width === 1280 ? HOW_TO : undefined);
     if (width === 1280) await touchHowTo(page, howTo);
@@ -639,6 +646,7 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]
     await page.locator('#screen-about [data-action="practice"]').tap();
     await screenIs(page, 'playing');
     await turnSideways(page); // En teléfono la partida es solo en horizontal; menú y resultados, en ambas.
+    if (width < 960) await waitForArenaArt(page);
     await withinViewport(page, '#app', '#hud-hp, #hud-ammo, #hud-time, #hud-score, .hud__minimap, #touch-layer button', '#buff-assist');
     if (width === 390) await shot(page, 'mobile');
     if (width === 320) await shot(page, '320');
