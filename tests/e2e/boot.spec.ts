@@ -105,8 +105,9 @@ test('a first tap before the menu module arrives starts the match exactly once',
   await seedStorage(page, { tutorialSeen: true });
   let release!: () => void;
   const hold = new Promise<void>((resolve) => { release = resolve; });
-  await page.route('**/*', async (route) => {
-    if (route.request().resourceType() === 'script') await hold;
+  // The small, same-origin listener runs before the menu. Hold every bundled module.
+  await page.route(/\/assets\/[^/]+\.js$/, async (route) => {
+    await hold;
     await route.continue();
   });
 

@@ -21,6 +21,7 @@ async function setup(page: Page, quality: 'high' | 'medium', fallback = false): 
   page.on('request', (request) => { if (request.url().endsWith('.glb')) modelRequests.push(request.url()); });
   await page.goto(fallback ? '/?viewmodel=kenney' : '/');
   await screenIs(page, 'menu');
+  await practice(page);
   await page.waitForFunction(({ ids, fallback }) => {
     const r = Reflect.get(window.__BREACH__!, 'renderer') as Renderer;
     return Reflect.get(r, 'scene').environment && Reflect.get(r, 'surfaces').materials.slice(0, 3).every((m: { map: unknown }) => m.map)
@@ -30,7 +31,7 @@ async function setup(page: Page, quality: 'high' | 'medium', fallback = false): 
       });
   }, { ids: Object.values(WEAPON), fallback });
   expect(modelRequests).toHaveLength(fallback ? 2 : 0);
-  // Let the orbit redraw with all the textures before capture.
+  // Let the arena redraw with all the textures before capture.
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   return errors;
 }
@@ -243,7 +244,6 @@ test.describe('streamed arena art on desktop', () => {
   test.use({ viewport: { width: 1280, height: 720 } });
   test('renders the authored weapons and stays within each draw budget', async ({ page }) => {
     const errors = await setup(page, 'high');
-    await practice(page);
     await expect(page.locator('.hud__score')).toBeVisible();
     await frameBounds(page, 1280, 720);
     if (captures) await captureCloseups(page);
@@ -346,7 +346,6 @@ test.describe('streamed arena art on desktop', () => {
 
   test('keeps the entire weapon silhouette visible when walking flush into the pillar, at hip and in ADS', async ({ page }) => {
     const errors = await setup(page, 'high');
-    await practice(page);
     const hip = await wallPose(page, false);
     if (captures) await page.screenshot({ path: '/tmp/vm-wall.png' });
     const hipProbe = await probeWeapon(page);
@@ -376,7 +375,6 @@ test.describe('streamed arena art on desktop', () => {
 
   test('loads both Kenney models only when the authored flag is disabled', async ({ page }) => {
     const errors = await setup(page, 'medium', true);
-    await practice(page);
     await frameBounds(page, 1280, 720);
     expect(errors).toEqual([]);
   });
@@ -386,7 +384,6 @@ test.describe('streamed arena art on a tablet and a phone', () => {
   test.use({ isMobile: true, viewport: { width: 768, height: 1024 } });
   test('keeps the weapon and HUD on an upright tablet and on a phone held sideways', async ({ page }) => {
     const errors = await setup(page, 'medium');
-    await practice(page);
     await expect(page.locator('#hud')).toBeVisible();
     await frameBounds(page, 768, 1024);
     await page.setViewportSize({ width: 844, height: 390 });
