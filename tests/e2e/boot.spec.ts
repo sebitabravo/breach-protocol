@@ -146,3 +146,38 @@ test('a phone draws the menu without downloading the arena artwork until play', 
   await expect(page.locator('#app')).toHaveAttribute('data-screen', 'playing');
   await expect.poll(() => art.length).toBeGreaterThan(0);
 });
+
+test('the phone reserves the sector card before the menu module arrives', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 823 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/assets\/[^/]+\.js$/, async (route) => {
+    await hold;
+    await route.continue();
+  });
+  const stage = page.locator('.menu__stage');
+  const offsets = () => stage.evaluate((el) => {
+    const origin = el.getBoundingClientRect().top;
+    return ['.menu__survey', '.menu__status', '.menufoot'].map((selector) =>
+      Math.round(document.querySelector(selector)!.getBoundingClientRect().top - origin));
+  });
+  try {
+    await page.goto('/', { waitUntil: 'commit' });
+    await expect(page.locator('.menufoot')).toBeVisible();
+    // WebKit defers fonts.ready until load, which is blocked by the held module.
+    await page.evaluate(async () => {
+      await Promise.all(['400 15px "Geist Mono"', '500 15px "Geist Mono"', '400 32px "Geist Pixel"']
+        .map((font) => document.fonts.load(font)));
+    });
+    const before = await offsets();
+    release();
+    await expect(page.locator('#app')).toHaveAttribute('data-shell-ready', 'true');
+    await expect(page.locator('#menu-briefing')).toHaveText(/\S/);
+    expect(await offsets()).toEqual(before);
+    await expect(page.locator('#menu-briefing-reveal')).toBeHidden();
+    await expect(page.locator('#menu-network-rows li')).toHaveCount(3);
+  } finally {
+    release();
+  }
+});

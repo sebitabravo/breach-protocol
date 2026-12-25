@@ -296,6 +296,11 @@
   align-items: start;
 }
 
+/* Reserve the final layout without flashing another sector or a stale progress label. */
+#app:not([data-shell-ready]) .menu__stage :is(#menu-sector-code, #menu-sector-number, #menu-briefing, dd, #menu-network-rows) {
+  visibility: hidden;
+}
+
 .menu__art {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
