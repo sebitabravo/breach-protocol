@@ -83,6 +83,7 @@ type RenderBufferDirectFn = THREE.WebGLRenderer['renderBufferDirect'];
 export class Renderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly screenRoot: HTMLElement | null;
+  private readonly compactTouch = globalThis.matchMedia?.('(pointer: coarse) and (max-width: 959px)');
   private readonly hooks: Hooks;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
@@ -498,7 +499,11 @@ export class Renderer {
     this.feedback.update(dt, this.camera, !!this.hooks.reducedMotion);
     this.settleLight(dt);
     this.draw(r);
-    this.startAssets(r);
+    // On a phone the live menu uses the base materials. The first arena frame
+    // starts the full-resolution textures, models and HDR environment as usual.
+    if (!this.assetsStarted && !this.compactTouch?.matches) {
+      this.startAssets(r);
+    }
   }
 
   private settleLight(dt: number): void {

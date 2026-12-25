@@ -14,7 +14,8 @@ const root = byId('app');
 const view = new BootView();
 const audio = new AudioManager();
 const earlyInput = new AbortController();
-let intent: HTMLElement | undefined;
+let intent = root.querySelector<HTMLElement>('#screen-menu [data-queued-intent]') ?? undefined;
+if (intent) delete intent.dataset.queuedIntent;
 let loading: Promise<void> | undefined;
 
 function loadGame(): Promise<void> {
@@ -59,6 +60,7 @@ window.addEventListener('keydown', (event) => {
   if (control) activate(control);
 }, { signal: earlyInput.signal });
 root.dataset.shellReady = 'true';
+if (intent) void loadGame();
 
 // Give the shell a paint before executing the game or requesting Three.js.
 // A menu action can take the fast path above without waiting for idle.
