@@ -1,5 +1,12 @@
 ---
-import { t } from '../../i18n/runtime';
+import { defaultProgress } from '../../core/progress';
+import { SECTOR_IDS, sectorInfo } from '../../core/sectors';
+import { formatNumber, t } from '../../i18n/runtime';
+import { menuSurvey } from '../../ui/campaign-view';
+
+// Use the opening sector to size the card. The shell reads local progress before revealing it.
+const opening = menuSurvey(defaultProgress());
+const sectors = SECTOR_IDS.map((id) => sectorInfo(id));
 ---
 <section id="screen-menu" class="screen screen--menu" aria-label={t('menu.aria')} data-i18n-aria="menu.aria">
   <aside class="menu__nav">
@@ -28,25 +35,29 @@ import { t } from '../../i18n/runtime';
   <div class="menu__stage">
     <section class="panel menu__art" aria-labelledby="menu-sector-code">
       <header class="panel__head">
-        <h2 class="panel__label" id="menu-sector-code"></h2>
+        <h2 class="panel__label" id="menu-sector-code">{opening.code.replace('_', ' ')} · {opening.title}</h2>
         <span class="panel__label" data-i18n="menu.briefingLabel">{t('menu.briefingLabel')}</span>
       </header>
       <div class="menu__sector" aria-hidden="true"><b id="menu-sector-number">01</b></div>
       <div class="menu__transcript">
         <span class="menu__prompt" aria-hidden="true">&gt;</span>
-        <p id="menu-briefing"></p>
+        <p id="menu-briefing">{opening.briefing}</p>
         <span id="menu-briefing-reveal" aria-hidden="true" hidden></span>
       </div>
       <dl class="menu__survey">
-        <div><dt data-i18n="hud.nodes">{t('hud.nodes')}</dt><dd id="menu-survey-nodes"></dd></div>
-        <div><dt data-i18n="menu.openingDrones">{t('menu.openingDrones')}</dt><dd id="menu-survey-drones"></dd></div>
-        <div><dt data-i18n="menu.estimate">{t('menu.estimate')}</dt><dd id="menu-survey-time"></dd></div>
-        <div><dt data-i18n="menu.sectorCode">{t('menu.sectorCode')}</dt><dd id="menu-survey-code"></dd></div>
+        <div><dt data-i18n="hud.nodes">{t('hud.nodes')}</dt><dd id="menu-survey-nodes">{formatNumber(opening.terminals)}</dd></div>
+        <div><dt data-i18n="menu.openingDrones">{t('menu.openingDrones')}</dt><dd id="menu-survey-drones">{formatNumber(opening.drones)}</dd></div>
+        <div><dt data-i18n="menu.estimate">{t('menu.estimate')}</dt><dd id="menu-survey-time">{opening.time}</dd></div>
+        <div><dt data-i18n="menu.sectorCode">{t('menu.sectorCode')}</dt><dd id="menu-survey-code">{opening.code}</dd></div>
       </dl>
     </section>
     <section class="panel menu__status" aria-labelledby="menu-network-title">
       <header class="panel__head"><h2 class="panel__label" id="menu-network-title" data-i18n="menu.networkStatus">{t('menu.networkStatus')}</h2></header>
-      <ul class="menu__stats" id="menu-network-rows" role="list"></ul>
+      <ul class="menu__stats" id="menu-network-rows" role="list">
+        {sectors.map((sector) => (
+          <li><span>{sector.code.slice(-2)}</span><span>{sector.title}</span><b>{t('menu.statePending')}</b></li>
+        ))}
+      </ul>
     </section>
   </div>
 
