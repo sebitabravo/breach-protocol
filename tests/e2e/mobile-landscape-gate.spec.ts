@@ -113,3 +113,18 @@ for (const [device, viewport, asks] of [['phone', SIDEWAYS, 1], ['tablet', { wid
     expect(await page.evaluate(() => Reflect.get(window, 'fullscreenAsked'))).toBe(asks);
   });
 }
+
+test('a portrait menu defers arena programs and draws the orbit after rotation', async ({ page }) => {
+  await openMenu(page, UPRIGHT);
+  const renderer = () => page.evaluate(() => {
+    const view = Reflect.get(window.__BREACH__!, 'renderer');
+    return { ready: view.arenaProgramsReady, calls: view.calls };
+  });
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  expect(await renderer()).toEqual({ ready: false, calls: 0 });
+  await page.setViewportSize(SIDEWAYS);
+  await expect.poll(async () => (await renderer()).calls).toBeGreaterThan(0);
+  await play(page);
+  await expect(gate(page)).toBeHidden();
+  await expect.poll(() => tick(page)).toBeGreaterThan(0);
+});
