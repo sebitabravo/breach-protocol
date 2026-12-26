@@ -312,9 +312,13 @@ export class GameApp {
       this.eng = new EngineeringMonitor();
 
       this.applySettings();
-      const warmed = await this.renderer.warmArena();
+      // En vertical el teléfono no puede jugar. El mismo aviso de carga de
+      // startMatch prepara los programas si se pulsa Jugar antes de girarlo.
+      if (!this.gate.blocked || this.app.dataset.screen === 'boot') {
+        const warmed = await this.renderer.warmArena();
+        if (!warmed) throw new Error('webgl2');
+      }
       if (this.abort.signal.aborted) { stopBootWatch(); return; }
-      if (!warmed) throw new Error('webgl2');
       this.loadMs = performance.now() - startedAt;
       this.settingsForm.attach(this.abort.signal);
       this.syncSettingsUI();
@@ -937,7 +941,7 @@ export class GameApp {
       // The match cover used to borrow data-screen=boot, which made renderOrbit
       // return early. Keep that: don't draw under the cover, so the first arena
       // frame still finds shaders already linked.
-      if (!this.preparingMatch) this.renderer.renderOrbit(rawDt);
+      if (!this.preparingMatch && !this.gate.blocked) this.renderer.renderOrbit(rawDt);
       this.eng?.update(now, this.engine?.state ?? null, this.engineeringSources());
     }
   };
