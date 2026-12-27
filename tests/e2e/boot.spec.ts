@@ -147,6 +147,23 @@ test('a phone draws the menu without downloading the arena artwork until play', 
   await expect.poll(() => art.length).toBeGreaterThan(0);
 });
 
+test('a wide phone shows the complete briefing on the first menu paint', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const time = new Date('2026-01-01T00:00:00Z');
+  await page.clock.install({ time });
+  await page.clock.pauseAt(new Date(time.getTime() + 100));
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#app')).toHaveAttribute('data-shell-ready', 'true');
+  const briefing = await page.locator('#menu-briefing').evaluate((el) => ({
+    visible: getComputedStyle(el).visibility === 'visible' && getComputedStyle(el).opacity === '1',
+    hasText: Boolean(el.textContent?.trim()),
+    typing: el.parentElement?.hasAttribute('data-typing'),
+  }));
+  expect(briefing).toEqual({ visible: true, hasText: true, typing: false });
+  await expect(page.locator('#menu-briefing-reveal')).toBeHidden();
+});
+
 test('the phone reserves the sector card before the menu module arrives', async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 375 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });

@@ -10,9 +10,9 @@ initI18n(settings.locale);
 renderMenu(ProgressStore.open().state);
 
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-// On a narrow screen the full briefing is already in the reader's viewport.
-const narrow = window.matchMedia('(max-width: 760px)');
-if (!narrow.matches && !settings.reduceMotion && !motion.matches) revealBriefing();
+// Match both compact menu layouts, including phones held sideways.
+const compact = window.matchMedia('(max-width: 760px), (max-height: 500px)');
+if (!compact.matches && !settings.reduceMotion && !motion.matches) revealBriefing();
 
 function revealBriefing(): void {
   const copy = byId('menu-briefing');
