@@ -11,10 +11,10 @@ describe('mustRotate', () => {
     expect(mustRotate(phone)).toBe(true);
   });
 
-  it('lets through a phone on its side, a tablet and a narrow desktop window', () => {
+  it('requires landscape regardless of input type and screen size', () => {
     expect(mustRotate({ ...phone, portrait: false })).toBe(false);
-    expect(mustRotate({ ...phone, shortSide: PHONE_SHORT_SIDE })).toBe(false);
-    expect(mustRotate({ ...phone, coarse: false })).toBe(false);
+    expect(mustRotate({ ...phone, shortSide: PHONE_SHORT_SIDE })).toBe(true);
+    expect(mustRotate({ ...phone, coarse: false })).toBe(true);
   });
 });
 

@@ -68,7 +68,7 @@ export default defineConfig({
       use: {
         // iPhone 13 sobre el runner WebKit instalado (webkit-2215). Es WebKit de Playwright
         // en macOS, no Safari de iOS. Los proyectos Chromium no cambian.
-        ...devices['iPhone 13'],
+        ...devices['iPhone 13 landscape'],
         browserName: 'webkit',
         baseURL: `http://localhost:${port}`,
         screenshot: 'only-on-failure',

@@ -253,7 +253,7 @@ export class Renderer {
     // readable regardless of where the arena lights happen to be. Low
     // intensity + dark albedo: the gun must sit BELOW the HUD (~#232b33) and
     // never be the brightest object in the frame.
-    this.weaponLight.position.set(-0.24, 0.25, -0.71);
+    this.weaponLight.position.set(0.30, 0.24, -0.37);
     this.viewCamera.add(this.weaponLight);
     this.scene.add(this.shotLight);
     this.viewKey.position.copy(this.dirLight.position);

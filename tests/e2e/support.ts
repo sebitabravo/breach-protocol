@@ -6,7 +6,7 @@ export const SHOT_DIR = process.env.SHOT_DIR ?? 'test-results/screens';
 export const VIEWPORTS = [
   { name: 'desktop-1600', width: 1600, height: 900, mobile: false },
   { name: 'landscape-844', width: 844, height: 390, mobile: true },
-  { name: 'portrait-320', width: 320, height: 640, mobile: true },
+  { name: 'landscape-640', width: 640, height: 320, mobile: true },
 ] as const;
 
 export type Viewport = (typeof VIEWPORTS)[number];

@@ -4,10 +4,10 @@ import { openHowToPlay, screenIs, seedStorage, turnSideways } from './support';
 test('the touch tutorial speaks touch, can be continued and skipped without a keyboard', async ({ page }) => {
   await seedStorage(page, { tutorialSeen: false });
   await page.goto('/');
+  await turnSideways(page);
   await openHowToPlay(page);
   await page.locator('#screen-about [data-action="tutorial-replay"]').tap();
   await screenIs(page, 'playing');
-  await turnSideways(page);
 
   const tutorial = page.locator('#tutorial');
   await expect(tutorial).toBeVisible();

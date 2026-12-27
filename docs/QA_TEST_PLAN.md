@@ -37,7 +37,7 @@ intencionales o de un test nuevo mal planteado, y se resolvieron así:
 | Vitest | Contratos puros: flujo, ajustes, tutorial, calidad, contraste, presupuesto de píxeles, eventos, entrada | `tests/unit` |
 | Playwright `chromium` | Arranque, jugabilidad con estado inyectado, higiene de entrada, accesibilidad, resiliencia, pantallas | `tests/e2e/*.spec.ts` |
 | Playwright `mobile-landscape` | Pixel 7 apaisado: cluster táctil, HUD sin solapes, tutorial táctil | `tests/e2e/mobile-*.spec.ts` |
-| Playwright `mobile-portrait` | iPhone 13 **emulado sobre Chromium**: menús en vertical, aviso de giro y, tras girar, lo mismo que el perfil apaisado | idem |
+| Playwright `mobile-portrait` | iPhone 13 **emulado sobre Chromium**: solo aviso de giro en vertical, menú y partida tras girar. Durante una partida, volver a vertical debe pausar la simulación hasta reanudar en horizontal | idem |
 | Playwright `safari-mobile` | iPhone 13 sobre WebKit de Playwright en macOS. No es Safari de iOS | `mobile-*.spec.ts`, `smoke`, `boot`, `a11y`, `premium` |
 | `bun run bench:frames` | Costo de frame por preset en GPU real, soak de 10 min | `scripts/measure-frames.mjs`, `PERFORMANCE_REPORT.md` |
 

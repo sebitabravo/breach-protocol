@@ -220,8 +220,8 @@ export const ES = {
   'feed.lost': 'conexión perdida',
 
   // ------------------------------------------------------------ gate (partida en vertical)
-  'gate.title': 'Gira el teléfono',
-  'gate.body': 'Las partidas se juegan en horizontal.',
+  'gate.title': 'Gira la pantalla',
+  'gate.body': 'Pon la pantalla en horizontal para continuar.',
   'gate.menu': 'Volver al menú',
 
   // ------------------------------------------------------------ objective marker
@@ -653,8 +653,8 @@ export const EN: Catalog = {
   'feed.lost': 'connection lost',
 
   // ------------------------------------------------------------ gate (match in portrait)
-  'gate.title': 'Rotate your phone',
-  'gate.body': 'Matches are played in landscape.',
+  'gate.title': 'Rotate your screen',
+  'gate.body': 'Switch to landscape to continue.',
   'gate.menu': 'Back to menu',
 
   'objective.terminalFmt': 'Terminal {n}',

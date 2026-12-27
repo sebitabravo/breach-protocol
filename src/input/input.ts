@@ -339,6 +339,15 @@ export class InputManager {
     this.reset();
   };
 
+  private mouseButton(button: number, down: boolean): void {
+    if (button === 0) {
+      this.fireHeld = down;
+      if (down) this.fireBuffer.press();
+    } else if (button === 2) {
+      this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, down);
+    }
+  }
+
   private onMouseMove = (event: MouseEvent): void => {
     if (!this.pointerLocked || this.usingTouch) return;
     this.lookX += event.movementX;
@@ -378,12 +387,8 @@ export class InputManager {
   private onCanvasPointerDown = (event: PointerEvent): void => {
     this.markTouch(event);
     if (event.pointerType === 'mouse') {
-      if (event.button === 0) {
-        this.fireHeld = true;
-        this.fireBuffer.press();
-      } else if (event.button === 2) {
-        this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, true);
-      }
+      if (!this.hooks.isPlaying()) return;
+      this.mouseButton(event.button, true);
       if (!this.pointerLocked) {
         void this.requestPointerLock();
       }
@@ -457,10 +462,15 @@ export class InputManager {
   };
 
   private onWindowPointerUp = (event: PointerEvent): void => {
-    if (event.pointerType === 'mouse' && event.button === 0) this.fireHeld = false;
-    if (event.pointerType === 'mouse' && event.button === 2) {
-      this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, false);
+    if (event.pointerType === 'mouse') {
+      if (event.type === 'pointercancel') {
+        this.fireHeld = this.adsHeld = false;
+        this.fireBuffer.clear();
+      } else {
+        this.mouseButton(event.button, false);
+      }
     }
+    // A mouse can also use the on-screen controls on a hybrid device.
     const button = this.tapPointers.get(event.pointerId);
     if (button) {
       this.tapPointers.delete(event.pointerId);
@@ -567,6 +577,15 @@ export class InputManager {
 
   /** Called on every window pointermove while a look pointer is active. */
   private onWindowPointerMove = (event: PointerEvent): void => {
+    // With a button held, the other button's press/release is a pointermove.
+    // A plain move has button === -1 and must never trigger another shot.
+    if (event.pointerType === 'mouse') {
+      if (event.button !== 0 && event.button !== 2) return;
+      const down = (event.buttons & (event.button === 0 ? 1 : 2)) !== 0;
+      if (down && (event.target !== this.canvas || !this.hooks.isPlaying())) return;
+      this.mouseButton(event.button, down);
+      return;
+    }
     const drag = this.pointers.get(event.pointerId)?.drag ?? this.holdDrags.get(event.pointerId);
     if (!drag) return;
     const { dx, dy } = drag.move(event.clientX, event.clientY, event.timeStamp);

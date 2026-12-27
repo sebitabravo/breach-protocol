@@ -148,7 +148,7 @@ test('a phone draws the menu without downloading the arena artwork until play', 
 });
 
 test('the phone reserves the sector card before the menu module arrives', async ({ page }) => {
-  await page.setViewportSize({ width: 412, height: 823 });
+  await page.setViewportSize({ width: 667, height: 375 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   let release!: () => void;
   const hold = new Promise<void>((resolve) => { release = resolve; });

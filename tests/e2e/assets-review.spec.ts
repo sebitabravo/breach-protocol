@@ -60,15 +60,19 @@ async function frameBounds(page: Page, width: number, height: number): Promise<v
       const view = views.get(weapon)!;
       viewmodel.update({ weapon, ads: 0, recoilPitch: 0.06, reloading: false }, 0.1, 0);
       const point = view.root.position.clone();
-      let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+      let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity, upperBottom = -Infinity;
       for (const vertex of view.points) {
         point.copy(vertex).applyMatrix4(view.root.matrixWorld).project(camera);
         const x = (point.x * 0.5 + 0.5) * width, y = (0.5 - point.y * 0.5) * height;
         l = Math.min(l, x); t = Math.min(t, y); r = Math.max(r, x); b = Math.max(b, y);
+        if (vertex.y >= -0.06) upperBottom = Math.max(upperBottom, y);
       }
       const start = point.set(0, 0, 0).applyMatrix4(view.muzzle.matrixWorld).project(camera).clone();
       const end = point.set(0, 0, -0.5).applyMatrix4(view.muzzle.matrixWorld).project(camera);
-      return { l, t, r, b, span: (r - l) / width, boreInward: end.x < start.x && end.y > start.y };
+      const shoulder = view.root.name === 'PB-01' && !!Reflect.get(view, 'authored');
+      const rear = point.clone().set(0, 0.118, 0.108).applyMatrix4(view.root.matrixWorld).project(camera);
+      const rise = (start.y - rear.y) / 2;
+      return { l, t, r, b, upperBottom, shoulder, rise, span: (r - l) / width, boreInward: end.x < start.x && end.y > start.y };
     });
     renderer.renderGame(engine.state, 1, 0, []);
     return result;
@@ -78,6 +82,19 @@ async function frameBounds(page: Page, width: number, height: number): Promise<v
     expect(frame.l).toBeGreaterThan(width * 0.50);
     expect(frame.t).toBeGreaterThan(height * 0.50);
     expect(frame.r).toBeLessThan(width * 0.95);
+    expect(frame.boreInward).toBe(true);
+    if (frame.shoulder) {
+      // Rear three-quarter pose. Only the grip may leave the frame, under
+      // the hands. The slide, guard and sights must stay clear of the HUD.
+      expect(frame.upperBottom).toBeLessThan(height * 0.95);
+      expect(frame.b).toBeGreaterThan(height);
+      expect(frame.b).toBeLessThan(height * 1.18);
+      expect(frame.rise).toBeGreaterThan(0.09);
+      expect(frame.rise).toBeLessThan(0.25);
+      expect((frame.r - frame.l) / height).toBeGreaterThan(0.26);
+      expect((frame.r - frame.l) / height).toBeLessThan(0.38);
+      continue;
+    }
     expect(frame.b).toBeLessThan(height * 0.95);
     // Apaisado: las armas largas ocupan un tercio del ancho, a la escala del género; la pistola, corta y
     // alta, un cuarto. Vertical: 22 %.
@@ -85,7 +102,6 @@ async function frameBounds(page: Page, width: number, height: number): Promise<v
     const [minSpan, maxSpan] = width < height ? [0.20, 0.25] : long ? [0.28, 0.40] : [0.20, 0.28];
     expect(frame.span).toBeGreaterThanOrEqual(minSpan);
     expect(frame.span).toBeLessThanOrEqual(maxSpan);
-    expect(frame.boreInward).toBe(true);
   }
 }
 
@@ -217,11 +233,12 @@ async function captureCloseups(page: Page): Promise<void> {
       view.root.scale.setScalar(1);
       view.root.updateMatrixWorld(true);
       const point = view.root.position.clone();
-      let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+      let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity, upperBottom = -Infinity;
       for (const vertex of view.points) {
         point.copy(vertex).applyMatrix4(view.root.matrixWorld).project(camera);
         const x = (point.x * 0.5 + 0.5) * innerWidth, y = (0.5 - point.y * 0.5) * innerHeight;
         l = Math.min(l, x); t = Math.min(t, y); r = Math.max(r, x); b = Math.max(b, y);
+        if (vertex.y >= -0.06) upperBottom = Math.max(upperBottom, y);
       }
       const fraction = Math.max((r - l) / (innerWidth * 0.51), (b - t) / (innerHeight * 0.68));
       const w = innerWidth * fraction, h = innerHeight * fraction;
@@ -381,11 +398,11 @@ test.describe('streamed arena art on desktop', () => {
 });
 
 test.describe('streamed arena art on a tablet and a phone', () => {
-  test.use({ isMobile: true, viewport: { width: 768, height: 1024 } });
-  test('keeps the weapon and HUD on an upright tablet and on a phone held sideways', async ({ page }) => {
+  test.use({ isMobile: true, viewport: { width: 1024, height: 768 } });
+  test('keeps the weapon and HUD on a landscape tablet and on a phone held sideways', async ({ page }) => {
     const errors = await setup(page, 'medium');
     await expect(page.locator('#hud')).toBeVisible();
-    await frameBounds(page, 768, 1024);
+    await frameBounds(page, 1024, 768);
     await page.setViewportSize({ width: 844, height: 390 });
     await frameBounds(page, 844, 390);
     if (captures) {

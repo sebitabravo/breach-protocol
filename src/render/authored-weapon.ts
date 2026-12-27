@@ -69,9 +69,31 @@ function litMaterial(): THREE.MeshStandardMaterial {
   return material;
 }
 
-/** Un material para todas las piezas y manos; la boca tiene el suyo porque se calienta por arma. */
+/** La corredera lleva las tres marcas en sus coordenadas locales. Al disparar
+ * viajan con la malla y quedan ocluidas por el alza sin otra pasada de dibujo. */
+function sidearmSlide(): THREE.MeshStandardMaterial {
+  const material = litMaterial();
+  material.name = 'PB-01 slide';
+  material.customProgramCacheKey = () => 'bp-sidearm-slide';
+  material.onBeforeCompile = (shader) => {
+    patchModelShader(shader);
+    shader.vertexShader = 'varying vec3 vSlide;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSlide = position;');
+    // Centros de las caras en art/blender/weapons.py, pieza "sights".
+    shader.fragmentShader = 'varying vec3 vSlide;\n' + shader.fragmentShader
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        vec3 rear = vec3(abs(vSlide.x), vSlide.yz) - vec3(0.0135, 0.118, 0.1165);
+        vec3 front = vSlide - vec3(0.0, 0.120, -0.1873);
+        float radiusSq = min(dot(rear, rear), dot(front, front));
+        totalEmissiveRadiance += vec3(0.22, 0.86, 0.70) * (1.0 - smoothstep(0.000004, 0.000009, radiusSq));`);
+  };
+  return material;
+}
+
+/** Las piezas comparten el atlas. Cada boca se calienta por separado. */
 export class WeaponMaterials {
   readonly lit = litMaterial();
+  readonly slide = sidearmSlide();
   readonly glass = new THREE.MeshBasicMaterial({
     color: FINISH.glass.color, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide,
     forceSinglePass: true,
@@ -87,11 +109,11 @@ export class WeaponMaterials {
   }
 
   setMaps(maps: ModelMaps): void {
-    for (const material of [this.lit, ...this.heats]) applyModelMaps(material, maps);
+    for (const material of [this.lit, this.slide, ...this.heats]) applyModelMaps(material, maps);
   }
 
   get shared(): readonly THREE.Material[] {
-    return [this.lit, this.glass];
+    return [this.lit, this.slide, this.glass];
   }
 }
 
@@ -141,8 +163,9 @@ export function authorWeapon(root: THREE.Group, id: number, materials: WeaponMat
   root.name = spec.name;
   const mesh = MODELS.mesh(spec.name);
   const zones = ZONES.map((name, zone) => {
-    const part = new THREE.Mesh(
-      geometryOf(mesh, (vertex) => mesh.tag[vertex] === zone), name === 'heat' ? materials.heat() : materials.lit);
+    const material = name === 'heat' ? materials.heat()
+      : id === WEAPON.sidearm && name === 'action' ? materials.slide : materials.lit;
+    const part = new THREE.Mesh(geometryOf(mesh, (vertex) => mesh.tag[vertex] === zone), material);
     part.name = name;
     root.add(part);
     return part;

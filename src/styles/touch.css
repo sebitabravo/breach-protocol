@@ -207,7 +207,7 @@
   }
 }
 
-/* Teléfono vertical: el terminal sube a la columna A, sobre el salto, lejos del stick y de la columna B. */
+/* Pantalla estrecha: el terminal sube a la columna A, sobre el salto, lejos del stick y de la columna B. */
 @media (max-width: 480px) {
   .tbtn--interact {
     left: auto;
@@ -238,7 +238,7 @@
   }
 }
 
-/* Partida en vertical en un teléfono: tapa todo, incluida la pausa. */
+/* En vertical solo se ve el aviso de giro, incluso antes de cargar el motor. */
 .rotate-gate {
   position: absolute;
   inset: 0;
@@ -253,8 +253,20 @@
   text-align: center;
 }
 
-.rotate-gate[hidden] {
+.rotate-gate .btn[hidden] {
   display: none;
+}
+
+@media (orientation: landscape) {
+  .rotate-gate {
+    display: none;
+  }
+}
+
+@media (orientation: portrait) {
+  #app > :not(#rotate-gate) {
+    display: none !important;
+  }
 }
 
 .rotate-gate__icon {

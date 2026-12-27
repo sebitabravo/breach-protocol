@@ -1,7 +1,4 @@
-/**
- * Aviso a pantalla completa cuando una partida queda en vertical en un teléfono. Decide si la postura
- * bloquea; qué se pausa y qué se reanuda lo decide `GameApp`.
- */
+/** El CSS cubre el primer fotograma. GameApp controla la pausa y la reanudación. */
 import { isPhone, mustRotate, type Posture } from '../core/landscape';
 import { byId } from './dom';
 import { trapModalTab } from './focus-trap';
@@ -32,12 +29,12 @@ export class LandscapeGate {
     return isPhone(this.posture);
   }
 
-  /** Muestra el aviso solo durante una partida. Devuelve si quedó visible. */
   sync(inMatch: boolean): boolean {
-    const show = inMatch && this.blocked;
-    if (show === !this.root.hidden) return show;
-    this.root.hidden = !show;
-    if (show) this.root.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
-    return show;
+    const back = this.root.querySelector<HTMLButtonElement>('button')!;
+    back.hidden = !inMatch;
+    if (!this.blocked) return false;
+    const target = inMatch ? back : this.root;
+    if (document.activeElement !== target) target.focus({ preventScroll: true });
+    return true;
   }
 }

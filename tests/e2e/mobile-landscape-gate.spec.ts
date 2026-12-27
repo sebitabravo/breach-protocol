@@ -7,7 +7,7 @@ const SIDEWAYS = { width: 844, height: 390 };
 
 const tick = (page: Page) => page.evaluate(
   () => (window.__BREACH__ as unknown as { engine: Engine }).engine.state.tick);
-const gate = (page: Page) => page.getByRole('alertdialog', { name: 'Gira el teléfono' });
+const gate = (page: Page) => page.getByRole('alertdialog', { name: 'Gira la pantalla' });
 
 async function openMenu(page: Page, viewport: { width: number; height: number }): Promise<void> {
   await page.setViewportSize(viewport);
@@ -21,24 +21,30 @@ async function play(page: Page): Promise<void> {
   await screenIs(page, 'playing');
 }
 
-test('menus work upright, and the match waits at tick 0 until the phone is turned', async ({ page }) => {
-  await openMenu(page, UPRIGHT);
-  await expect(gate(page)).toBeHidden();
-  await play(page);
+async function openUpright(page: Page, size = UPRIGHT): Promise<void> {
+  await page.setViewportSize(size);
+  await seedStorage(page, { tutorialSeen: true });
+  await page.goto('/');
   await expect(gate(page)).toBeVisible();
-  await page.waitForTimeout(400);
-  expect(await tick(page), 'nothing is simulated behind the notice').toBe(0);
-  const covered = await page.evaluate(() => {
-    const box = document.querySelector('[data-touch="fire"]')!.getBoundingClientRect();
-    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest('#rotate-gate') !== null;
-  });
-  expect(covered, 'touch controls are out of reach').toBe(true);
+  await expect(gate(page).getByRole('button')).toHaveCount(0);
+  await expect(page.locator('#screen-menu')).toBeHidden();
+  await expect(page.locator('#touch-layer')).toBeHidden();
+  await expect(page.locator('#gl')).toBeHidden();
+  await expect(page.locator('#app')).toHaveAttribute('data-shell-ready', 'true');
+  await expect(gate(page)).toBeFocused();
+  await page.keyboard.press('F3');
+  await screenIs(page, 'shell');
+  expect(await page.evaluate(() => window.__BREACH__)).toBeUndefined();
+}
 
+test('an upright phone only shows the rotation notice until it is sideways', async ({ page }) => {
+  await openUpright(page);
   await page.setViewportSize(SIDEWAYS);
   await expect(gate(page)).toBeHidden();
+  await screenIs(page, 'menu');
+  await play(page);
   await expect(page.locator('#gl')).toBeFocused();
   await expect.poll(() => tick(page)).toBeGreaterThan(0);
-  await screenIs(page, 'playing');
 });
 
 test('turning upright mid-match pauses it, and it cannot be resumed until it is sideways again', async ({ page }) => {
@@ -64,16 +70,26 @@ test('turning upright mid-match pauses it, and it cannot be resumed until it is 
 });
 
 test('the notice traps focus and leads back to the menu', async ({ page }) => {
-  await openMenu(page, UPRIGHT);
+  await openMenu(page, SIDEWAYS);
   await play(page);
-  const back = gate(page).getByRole('button', { name: 'Volver al menú' });
+  await expect.poll(() => tick(page)).toBeGreaterThan(5);
+  await page.setViewportSize(UPRIGHT);
+  const back = gate(page).getByRole('button');
+  await expect(back).toHaveAccessibleName('Volver al menú');
   await expect(back).toBeFocused();
   expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press('Tab');
   await expect(back).toBeFocused();
   await back.tap();
+  await expect(back).toHaveText('¿Seguro? Toca de nuevo');
+  await back.tap();
   await screenIs(page, 'menu');
+  await expect(back).toBeHidden();
+  await expect(gate(page)).toBeVisible();
+  await expect(page.locator('#screen-menu')).toBeHidden();
+  await page.setViewportSize(SIDEWAYS);
   await expect(gate(page)).toBeHidden();
+  await expect(page.locator('#screen-menu')).toBeVisible();
 });
 
 test('leaving a match in progress from the notice asks for confirmation', async ({ page }) => {
@@ -89,8 +105,10 @@ test('leaving a match in progress from the notice asks for confirmation', async 
   await screenIs(page, 'menu');
 });
 
-test('a tablet plays upright', async ({ page }) => {
-  await openMenu(page, { width: 768, height: 1024 });
+test('a tablet also requires landscape', async ({ page }) => {
+  await openUpright(page, { width: 768, height: 1024 });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await screenIs(page, 'menu');
   await play(page);
   await expect(gate(page)).toBeHidden();
   await expect.poll(() => tick(page)).toBeGreaterThan(0);
@@ -113,3 +131,20 @@ for (const [device, viewport, asks] of [['phone', SIDEWAYS, 1], ['tablet', { wid
     expect(await page.evaluate(() => Reflect.get(window, 'fullscreenAsked'))).toBe(asks);
   });
 }
+
+test('the arena starts only after rotation and draws the orbit before play', async ({ page }) => {
+  const engine: string[] = [];
+  page.on('request', request => {
+    if (/bp_core\.wasm|\/game[.-].*\.js/.test(request.url())) engine.push(request.url());
+  });
+  await openUpright(page);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  expect(engine).toEqual([]);
+  await page.setViewportSize(SIDEWAYS);
+  await screenIs(page, 'menu');
+  expect(engine.some(url => url.includes('bp_core.wasm'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => Reflect.get(window.__BREACH__!, 'renderer').calls)).toBeGreaterThan(0);
+  await play(page);
+  await expect(gate(page)).toBeHidden();
+  await expect.poll(() => tick(page)).toBeGreaterThan(0);
+});

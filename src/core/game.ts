@@ -312,9 +312,13 @@ export class GameApp {
       this.eng = new EngineeringMonitor();
 
       this.applySettings();
-      const warmed = await this.renderer.warmArena();
+      // Si se gira durante la carga pasiva, startMatch preparará la arena
+      // al jugar. Un toque recibido en horizontal conserva la ruta rápida.
+      if (!this.gate.blocked || this.app.dataset.screen === 'boot') {
+        const warmed = await this.renderer.warmArena();
+        if (!warmed) throw new Error('webgl2');
+      }
       if (this.abort.signal.aborted) { stopBootWatch(); return; }
-      if (!warmed) throw new Error('webgl2');
       this.loadMs = performance.now() - startedAt;
       this.settingsForm.attach(this.abort.signal);
       this.syncSettingsUI();
@@ -449,8 +453,8 @@ export class GameApp {
     const visible = this.gate.sync(this.inMatch);
     if (visible) return;
     if (this.flow.screen === 'playing') this.canvas.focus({ preventScroll: true });
-    else if (this.flow.screen === 'pause') {
-      this.app.querySelector<HTMLElement>('#screen-pause [data-autofocus]')?.focus({ preventScroll: true });
+    else {
+      this.app.querySelector<HTMLElement>('#screen-' + this.flow.screen + ' [data-autofocus]')?.focus({ preventScroll: true });
     }
   }
 
@@ -937,7 +941,7 @@ export class GameApp {
       // The match cover used to borrow data-screen=boot, which made renderOrbit
       // return early. Keep that: don't draw under the cover, so the first arena
       // frame still finds shaders already linked.
-      if (!this.preparingMatch) this.renderer.renderOrbit(rawDt);
+      if (!this.preparingMatch && !this.gate.blocked) this.renderer.renderOrbit(rawDt);
       this.eng?.update(now, this.engine?.state ?? null, this.engineeringSources());
     }
   };
@@ -1076,7 +1080,7 @@ export class GameApp {
     this.app.addEventListener('pointerdown', () => this.audio.unlock(), { passive: true, signal });
     this.app.addEventListener('keydown', () => this.audio.unlock(), { passive: true, signal });
     this.app.addEventListener('keydown', (event) => {
-      if (this.flow.screen !== 'pause') return;
+      if (this.gate.blocked || this.flow.screen !== 'pause') return;
       const dialog = this.app.querySelector<HTMLElement>('#screen-pause');
       if (dialog) trapModalTab(event, dialog);
       if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
