@@ -69,9 +69,31 @@ function litMaterial(): THREE.MeshStandardMaterial {
   return material;
 }
 
-/** Un material para todas las piezas y manos; la boca tiene el suyo porque se calienta por arma. */
+/** La corredera lleva las tres marcas en sus coordenadas locales. Al disparar
+ * viajan con la malla y quedan ocluidas por el alza sin otra pasada de dibujo. */
+function sidearmSlide(): THREE.MeshStandardMaterial {
+  const material = litMaterial();
+  material.name = 'PB-01 slide';
+  material.customProgramCacheKey = () => 'bp-sidearm-slide';
+  material.onBeforeCompile = (shader) => {
+    patchModelShader(shader);
+    shader.vertexShader = 'varying vec3 vSlide;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSlide = position;');
+    // Centros de las caras en art/blender/weapons.py, pieza "sights".
+    shader.fragmentShader = 'varying vec3 vSlide;\n' + shader.fragmentShader
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        vec3 rear = vec3(abs(vSlide.x), vSlide.yz) - vec3(0.0135, 0.118, 0.1165);
+        vec3 front = vSlide - vec3(0.0, 0.120, -0.1873);
+        float radiusSq = min(dot(rear, rear), dot(front, front));
+        totalEmissiveRadiance += vec3(0.22, 0.86, 0.70) * (1.0 - smoothstep(0.000004, 0.000009, radiusSq));`);
+  };
+  return material;
+}
+
+/** Las piezas comparten el atlas. Cada boca se calienta por separado. */
 export class WeaponMaterials {
   readonly lit = litMaterial();
+  readonly slide = sidearmSlide();
   readonly glass = new THREE.MeshBasicMaterial({
     color: FINISH.glass.color, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide,
     forceSinglePass: true,
@@ -87,11 +109,11 @@ export class WeaponMaterials {
   }
 
   setMaps(maps: ModelMaps): void {
-    for (const material of [this.lit, ...this.heats]) applyModelMaps(material, maps);
+    for (const material of [this.lit, this.slide, ...this.heats]) applyModelMaps(material, maps);
   }
 
   get shared(): readonly THREE.Material[] {
-    return [this.lit, this.glass];
+    return [this.lit, this.slide, this.glass];
   }
 }
 
@@ -136,36 +158,14 @@ function reticle(): THREE.BufferGeometry {
   return geometry.translate(0, 0.1505, -0.1372);
 }
 
-/** Marcas del alza y del punto delantero del PB-01. Una sola malla sigue la
- * corredera en el retroceso y deja libre el centro de la muesca. */
-function sightInlays(): THREE.Mesh {
-  const vertices: number[] = [];
-  const disc = (x: number, y: number, z: number, radius: number) => {
-    const step = Math.PI * 2 / 12;
-    for (let i = 0; i < 12; i++) {
-      vertices.push(x, y, z);
-      for (const angle of [i * step, (i + 1) * step]) {
-        vertices.push(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, z);
-      }
-    }
-  };
-  disc(-0.0135, 0.118, 0.1167, 0.0026);
-  disc(0.0135, 0.118, 0.1167, 0.0026);
-  disc(0, 0.120, -0.185, 0.003);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x81ead6 }));
-  mesh.name = 'sight-inlays';
-  return mesh;
-}
-
 export function authorWeapon(root: THREE.Group, id: number, materials: WeaponMaterials): AuthoredWeapon {
   const spec = SPECS[id] ?? SPECS[WEAPON.sidearm];
   root.name = spec.name;
   const mesh = MODELS.mesh(spec.name);
   const zones = ZONES.map((name, zone) => {
-    const part = new THREE.Mesh(
-      geometryOf(mesh, (vertex) => mesh.tag[vertex] === zone), name === 'heat' ? materials.heat() : materials.lit);
+    const material = name === 'heat' ? materials.heat()
+      : id === WEAPON.sidearm && name === 'action' ? materials.slide : materials.lit;
+    const part = new THREE.Mesh(geometryOf(mesh, (vertex) => mesh.tag[vertex] === zone), material);
     part.name = name;
     root.add(part);
     return part;
@@ -183,7 +183,6 @@ export function authorWeapon(root: THREE.Group, id: number, materials: WeaponMat
     spec, action: zones[1], heat: zones[2] as AuthoredWeapon['heat'], mag: zones[3], left, right,
     leftRest: left.position.clone(), actionTime: 0, temperature: 0, muzzle: new THREE.Object3D(),
   };
-  if (id === WEAPON.sidearm) weapon.action.add(sightInlays());
   if (id === WEAPON.carbine) {
     weapon.glass = new THREE.Mesh(new THREE.PlaneGeometry(0.056, 0.056).translate(0, 0.1525, -0.142), materials.glass);
     weapon.glass.name = 'glass';

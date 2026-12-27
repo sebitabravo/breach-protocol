@@ -69,7 +69,7 @@ async function frameBounds(page: Page, width: number, height: number): Promise<v
       }
       const start = point.set(0, 0, 0).applyMatrix4(view.muzzle.matrixWorld).project(camera).clone();
       const end = point.set(0, 0, -0.5).applyMatrix4(view.muzzle.matrixWorld).project(camera);
-      const shoulder = !!view.root.getObjectByName('sight-inlays');
+      const shoulder = view.root.name === 'PB-01' && !!Reflect.get(view, 'authored');
       const rear = point.clone().set(0, 0.118, 0.108).applyMatrix4(view.root.matrixWorld).project(camera);
       const rise = (start.y - rear.y) / 2;
       return { l, t, r, b, upperBottom, shoulder, rise, span: (r - l) / width, boreInward: end.x < start.x && end.y > start.y };

@@ -138,8 +138,6 @@ export class InputManager {
     this.canvas.addEventListener('pointerdown', this.onCanvasPointerDown);
     this.canvas.addEventListener('contextmenu', this.preventDefault);
     this.canvas.addEventListener('mousemove', this.onMouseMove);
-    this.canvas.addEventListener('mousedown', this.onMouseDown);
-    window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('pointermove', this.onWindowPointerMove, { passive: true });
     const touchLayer = document.getElementById('touch-layer');
     touchLayer?.addEventListener('pointerdown', this.onTouchLayerDown);
@@ -164,8 +162,6 @@ export class InputManager {
     this.canvas.removeEventListener('pointerdown', this.onCanvasPointerDown);
     this.canvas.removeEventListener('contextmenu', this.preventDefault);
     this.canvas.removeEventListener('mousemove', this.onMouseMove);
-    this.canvas.removeEventListener('mousedown', this.onMouseDown);
-    window.removeEventListener('mouseup', this.onMouseUp);
     window.removeEventListener('pointermove', this.onWindowPointerMove);
     const touchLayer = document.getElementById('touch-layer');
     touchLayer?.removeEventListener('pointerdown', this.onTouchLayerDown);
@@ -343,23 +339,14 @@ export class InputManager {
     this.reset();
   };
 
-  // Pointer events only signal the first button down and the last button up.
-  // Mouse events report each button, even while the other is held under pointer lock.
-  private onMouseDown = (event: MouseEvent): void => {
-    if (this.usingTouch || !this.hooks.isPlaying()) return;
-    if (event.button === 0) {
-      this.fireHeld = true;
-      this.fireBuffer.press();
-    } else if (event.button === 2) {
-      this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, true);
+  private mouseButton(button: number, down: boolean): void {
+    if (button === 0) {
+      this.fireHeld = down;
+      if (down) this.fireBuffer.press();
+    } else if (button === 2) {
+      this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, down);
     }
-  };
-
-  private onMouseUp = (event: MouseEvent): void => {
-    if (this.usingTouch) return;
-    if (event.button === 0) this.fireHeld = false;
-    if (event.button === 2) this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, false);
-  };
+  }
 
   private onMouseMove = (event: MouseEvent): void => {
     if (!this.pointerLocked || this.usingTouch) return;
@@ -400,6 +387,8 @@ export class InputManager {
   private onCanvasPointerDown = (event: PointerEvent): void => {
     this.markTouch(event);
     if (event.pointerType === 'mouse') {
+      if (!this.hooks.isPlaying()) return;
+      this.mouseButton(event.button, true);
       if (!this.pointerLocked) {
         void this.requestPointerLock();
       }
@@ -473,9 +462,14 @@ export class InputManager {
   };
 
   private onWindowPointerUp = (event: PointerEvent): void => {
-    if (event.pointerType === 'mouse' && event.type === 'pointercancel') {
-      this.fireHeld = this.adsHeld = false;
-      this.fireBuffer.clear();
+    if (event.pointerType === 'mouse') {
+      if (event.type === 'pointercancel') {
+        this.fireHeld = this.adsHeld = false;
+        this.fireBuffer.clear();
+      } else {
+        this.mouseButton(event.button, false);
+      }
+      return;
     }
     const button = this.tapPointers.get(event.pointerId);
     if (button) {
@@ -583,6 +577,15 @@ export class InputManager {
 
   /** Called on every window pointermove while a look pointer is active. */
   private onWindowPointerMove = (event: PointerEvent): void => {
+    // With a button held, the other button's press/release is a pointermove.
+    // A plain move has button === -1 and must never trigger another shot.
+    if (event.pointerType === 'mouse') {
+      if (event.button !== 0 && event.button !== 2) return;
+      const down = (event.buttons & (event.button === 0 ? 1 : 2)) !== 0;
+      if (down && (event.target !== this.canvas || !this.hooks.isPlaying())) return;
+      this.mouseButton(event.button, down);
+      return;
+    }
     const drag = this.pointers.get(event.pointerId)?.drag ?? this.holdDrags.get(event.pointerId);
     if (!drag) return;
     const { dx, dy } = drag.move(event.clientX, event.clientY, event.timeStamp);

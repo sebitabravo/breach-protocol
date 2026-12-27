@@ -152,7 +152,8 @@ describe('Viewmodel', () => {
       vm.update(fakeState({ weapon: WEAPON.sidearm }), 1, 0);
       const root = camera.getObjectByName('PB-01')!;
       const slide = root.getObjectByName('action') as THREE.Mesh;
-      expect(slide.getObjectByName('sight-inlays')).toBeDefined();
+      expect((slide.material as THREE.Material).name).toBe('PB-01 slide');
+      expect(slide.children).toHaveLength(0);
       expect(Math.abs(root.rotation.y)).toBeLessThan(0.05);
       const lens = new THREE.PerspectiveCamera(VIEW_FOV, aspect, VIEW_NEAR, 10);
       const bounds = new THREE.Box3().setFromObject(slide, true);
