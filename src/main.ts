@@ -11,6 +11,7 @@ declare global {
 }
 
 const root = byId('app');
+const portrait = window.matchMedia('(orientation: portrait)');
 const view = new BootView();
 const audio = new AudioManager();
 const earlyInput = new AbortController();
@@ -34,7 +35,7 @@ function loadGame(): Promise<void> {
 }
 
 function activate(control: HTMLElement): void {
-  if (root.dataset.screen !== 'shell') return;
+  if (portrait.matches || root.dataset.screen !== 'shell') return;
   intent = control;
   audio.unlock(); // Keep the user gesture even if the import takes seconds.
   view.setMeta('cargando módulos…');
@@ -60,14 +61,22 @@ window.addEventListener('keydown', (event) => {
   if (control) activate(control);
 }, { signal: earlyInput.signal });
 root.dataset.shellReady = 'true';
-if (intent) void loadGame();
+// An upright visit needs only the rotation notice. Check again at idle
+// in case the device turned while waiting for the first paint.
+function startWhenWide(): void {
+  if (portrait.matches) {
+    byId('rotate-gate').focus({ preventScroll: true });
+    portrait.addEventListener('change', startWhenWide, { once: true, signal: earlyInput.signal });
+    return;
+  }
+  void loadGame();
+}
 
-// Give the shell a paint before executing the game or requesting Three.js.
-// A menu action can take the fast path above without waiting for idle.
-requestAnimationFrame(() => requestAnimationFrame(() => {
+if (intent || portrait.matches) startWhenWide();
+else requestAnimationFrame(() => requestAnimationFrame(() => {
   if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(() => { void loadGame(); }, { timeout: 750 });
+    window.requestIdleCallback(startWhenWide, { timeout: 750 });
   } else {
-    window.setTimeout(() => { void loadGame(); }, 0);
+    window.setTimeout(startWhenWide, 0);
   }
 }));

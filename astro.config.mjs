@@ -42,7 +42,7 @@ function preloadGame() {
         if (!game) throw new Error('No se encontró la entrada del juego entre los chunks del build');
         const page = new URL('index.html', dir);
         const html = await readFile(page, 'utf8');
-        const link = `<link rel="modulepreload" href="${base}${game}" crossorigin>`;
+        const link = `<link rel="modulepreload" media="(orientation: landscape)" href="${base}${game}" crossorigin>`;
         const linked = html.replace('</head>', () => `${link}</head>`);
         if (linked === html) throw new Error('index.html no tiene </head> donde enlazar la entrada del juego');
         await writeFile(page, linked);

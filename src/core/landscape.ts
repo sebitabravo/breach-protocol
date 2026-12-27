@@ -1,10 +1,4 @@
-/**
- * Las partidas son solo en horizontal. En un teléfono vertical la mira, el HUD y los controles se pisan,
- * y el campo de visión horizontal cae a menos de la mitad.
- *
- * Los menús siguen disponibles en vertical: es como se abre un enlace. Una ventana angosta de escritorio y
- * una tableta tampoco se bloquean, porque tienen espacio.
- */
+/** El menú y la partida requieren una pantalla horizontal en todos los dispositivos. */
 
 /** Lado corto de la pantalla, en píxeles CSS, bajo el que un equipo táctil se trata como teléfono. */
 export const PHONE_SHORT_SIDE = 600;
@@ -20,7 +14,7 @@ export function isPhone({ coarse, shortSide }: Omit<Posture, 'portrait'>): boole
 }
 
 export function mustRotate(posture: Posture): boolean {
-  return posture.portrait && isPhone(posture);
+  return posture.portrait;
 }
 
 type LockableOrientation = ScreenOrientation & { lock?(orientation: 'landscape'): Promise<void> };

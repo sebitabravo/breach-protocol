@@ -630,7 +630,7 @@ test.describe('landing shell', () => {
   }
 });
 
-for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]) {
+for (const [width, height] of [[1280, 720], [1024, 768], [844, 390], [640, 320]]) {
   test(`${width}×${height}: mission screens and HUD fit`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const errors = await setup(page);
@@ -645,11 +645,11 @@ for (const [width, height] of [[1280, 720], [1024, 768], [390, 844], [320, 640]]
     await withinViewport(page, '#screen-about', 'h2, button, .panel');
     await page.locator('#screen-about [data-action="practice"]').tap();
     await screenIs(page, 'playing');
-    await turnSideways(page); // En teléfono la partida es solo en horizontal; menú y resultados, en ambas.
+    await turnSideways(page);
     if (width < 960) await waitForArenaArt(page);
     await withinViewport(page, '#app', '#hud-hp, #hud-ammo, #hud-time, #hud-score, .hud__minimap, #touch-layer button', '#buff-assist');
-    if (width === 390) await shot(page, 'mobile');
-    if (width === 320) await shot(page, '320');
+    if (height === 390) await shot(page, 'mobile');
+    if (height === 320) await shot(page, '320');
     await checkBuffClearance(page);
     await page.locator('#touch-layer [data-touch="pause"]').tap();
     await screenIs(page, 'pause');

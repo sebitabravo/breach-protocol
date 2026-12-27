@@ -312,8 +312,8 @@ export class GameApp {
       this.eng = new EngineeringMonitor();
 
       this.applySettings();
-      // En vertical el teléfono no puede jugar. El mismo aviso de carga de
-      // startMatch prepara los programas si se pulsa Jugar antes de girarlo.
+      // Si se gira durante la carga pasiva, startMatch preparará la arena
+      // al jugar. Un toque recibido en horizontal conserva la ruta rápida.
       if (!this.gate.blocked || this.app.dataset.screen === 'boot') {
         const warmed = await this.renderer.warmArena();
         if (!warmed) throw new Error('webgl2');
@@ -453,8 +453,8 @@ export class GameApp {
     const visible = this.gate.sync(this.inMatch);
     if (visible) return;
     if (this.flow.screen === 'playing') this.canvas.focus({ preventScroll: true });
-    else if (this.flow.screen === 'pause') {
-      this.app.querySelector<HTMLElement>('#screen-pause [data-autofocus]')?.focus({ preventScroll: true });
+    else {
+      this.app.querySelector<HTMLElement>('#screen-' + this.flow.screen + ' [data-autofocus]')?.focus({ preventScroll: true });
     }
   }
 
@@ -1080,7 +1080,7 @@ export class GameApp {
     this.app.addEventListener('pointerdown', () => this.audio.unlock(), { passive: true, signal });
     this.app.addEventListener('keydown', () => this.audio.unlock(), { passive: true, signal });
     this.app.addEventListener('keydown', (event) => {
-      if (this.flow.screen !== 'pause') return;
+      if (this.gate.blocked || this.flow.screen !== 'pause') return;
       const dialog = this.app.querySelector<HTMLElement>('#screen-pause');
       if (dialog) trapModalTab(event, dialog);
       if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;

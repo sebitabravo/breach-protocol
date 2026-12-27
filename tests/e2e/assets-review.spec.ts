@@ -381,11 +381,11 @@ test.describe('streamed arena art on desktop', () => {
 });
 
 test.describe('streamed arena art on a tablet and a phone', () => {
-  test.use({ isMobile: true, viewport: { width: 768, height: 1024 } });
-  test('keeps the weapon and HUD on an upright tablet and on a phone held sideways', async ({ page }) => {
+  test.use({ isMobile: true, viewport: { width: 1024, height: 768 } });
+  test('keeps the weapon and HUD on a landscape tablet and on a phone held sideways', async ({ page }) => {
     const errors = await setup(page, 'medium');
     await expect(page.locator('#hud')).toBeVisible();
-    await frameBounds(page, 768, 1024);
+    await frameBounds(page, 1024, 768);
     await page.setViewportSize({ width: 844, height: 390 });
     await frameBounds(page, 844, 390);
     if (captures) {

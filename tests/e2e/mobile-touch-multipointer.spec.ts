@@ -32,10 +32,10 @@ test.skip(({ browserName }) => browserName !== 'chromium', 'Playwright WebKit ca
 async function startOverflow(page: Page): Promise<void> {
   await seedStorage(page, { tutorialSeen: true });
   await page.goto('/');
+  await turnSideways(page);
   await screenIs(page, 'menu');
   await page.evaluate(() => window.__BREACH__!.startMatch('overflow', 0));
   await screenIs(page, 'playing');
-  await turnSideways(page);
 }
 
 test('two simultaneous touch pointers drive move + fire; lifting either pointer leaves no stuck state', async ({ page }) => {

@@ -8,12 +8,12 @@ const LANDSCAPE = [
   { width: 844, height: 390 },
   { width: 667, height: 375 },
 ];
-/** Una tableta se juega en las dos posturas. */
+/** Dos tamaños de tableta en horizontal. */
 const TABLETS = [
   { width: 1024, height: 768 },
-  { width: 768, height: 1024 },
+  { width: 1180, height: 820 },
 ];
-/** Los teléfonos chicos de costado: el perfil iPhone abre el menú en vertical y gira para jugar. */
+/** Los teléfonos chicos de costado: el perfil iPhone gira antes de abrir el menú. */
 const SMALL_LANDSCAPE = [
   { width: 844, height: 390 },
   { width: 640, height: 360 },
@@ -39,12 +39,12 @@ interface Box {
 async function startPlaying(page: Page): Promise<void> {
   await seedStorage(page, { tutorialSeen: true });
   await page.goto('/');
+  await turnSideways(page);
   await screenIs(page, 'menu');
   await page.locator('#screen-menu [data-goto="about"]').tap();
   await screenIs(page, 'about');
   await page.locator('#screen-about [data-action="practice"]').tap();
   await screenIs(page, 'playing');
-  await turnSideways(page);
   await expect(page.locator('#app')).toHaveClass(/is-touch/);
 }
 
@@ -212,12 +212,12 @@ test('one fact per box: the HUD states terminal progress once, the score lives o
       );
     }, locale);
     await page.goto('/');
+    await turnSideways(page);
     await screenIs(page, 'menu');
     await page.locator('#screen-menu [data-goto="about"]').tap();
     await screenIs(page, 'about');
     await page.locator('#screen-about [data-action="practice"]').tap();
     await screenIs(page, 'playing');
-    await turnSideways(page);
     for (const size of RESET_SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
@@ -310,6 +310,7 @@ test('the extraction objective of the HUD fits between the sector and stats bloc
    * el juego lo lee en el arranque, así que el segundo locale necesita recargar. */
   const switchLocale = async (locale: 'es' | 'en'): Promise<void> => {
     await page.goto('/');
+    await turnSideways(page);
     await screenIs(page, 'menu');
     if (locale !== 'es') {
       await page.evaluate((next) => {
@@ -402,7 +403,6 @@ test('the extraction objective of the HUD fits between the sector and stats bloc
     await screenIs(page, 'about');
     await page.locator('#screen-about [data-action="practice"]').tap();
     await screenIs(page, 'playing');
-    await turnSideways(page);
     for (const size of EXTRACTION_SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
@@ -469,13 +469,13 @@ test('with the tutorial visible the HUD blocks still do not overlap', async ({ p
   report.length = 0;
   await seedStorage(page, { tutorialSeen: false });
   await page.goto('/');
+  await turnSideways(page);
   await screenIs(page, 'menu');
   // P4: sin gate de calibración; el tutorial vive en "Cómo jugar".
   await page.locator('#screen-menu [data-goto="about"]').tap();
   await screenIs(page, 'about');
   await page.locator('#screen-about [data-action="tutorial-replay"]').tap();
   await screenIs(page, 'playing');
-  await turnSideways(page);
   await expect(page.locator('#tutorial')).toBeVisible();
   const sizes = [...viewports(info.project.name), ...TABLETS];
   for (const size of sizes) {

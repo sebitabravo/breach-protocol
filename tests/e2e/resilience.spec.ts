@@ -42,8 +42,8 @@ test('escape from settings opened on the menu returns to the menu', async ({ pag
   await expect(app).toHaveAttribute('data-screen', 'menu');
 });
 
-test('the calibration sheet can be scrolled to its last control at 320x640', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
+test('the calibration sheet can be scrolled to its last control at 640x320', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 320 });
   await page.goto('/');
   const app = page.locator('#app');
   // P4: la calibración vive en Ajustes/pausa; se abre desde ahí.
@@ -55,7 +55,7 @@ test('the calibration sheet can be scrolled to its last control at 320x640', asy
   await screenIs(page, 'calibrate');
   // P4: la calibración ya no arranca la partida (no hay START); el último control
   // de la hoja es "Volver". La intención se conserva: la hoja debe ser scrollable
-  // hasta el final a 320x640.
+  // hasta el final a 640x320.
   const start = page.locator('#screen-calibrate [data-goto="menu"]');
   const scrollable = await page.evaluate(() => {
     let node = document.querySelector('#screen-calibrate [data-goto="menu"]')!.parentElement;
