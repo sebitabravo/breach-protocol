@@ -469,8 +469,8 @@ export class InputManager {
       } else {
         this.mouseButton(event.button, false);
       }
-      return;
     }
+    // A mouse can also use the on-screen controls on a hybrid device.
     const button = this.tapPointers.get(event.pointerId);
     if (button) {
       this.tapPointers.delete(event.pointerId);
