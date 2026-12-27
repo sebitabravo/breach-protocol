@@ -145,9 +145,30 @@ describe('Viewmodel', () => {
     expect(camera.children.find((c) => c.visible)?.name).toBe('SG-08');
   });
 
-  it('keeps each weapon fully inside the foreground vertical frustum at hip pose, with a margin', () => {
+  it('frames the PB-01 over the hands, with a clear slide and the rear sight toward the eye', () => {
+    const { camera, vm } = rig();
+    for (const aspect of [4 / 3, 16 / 9, 19.5 / 9]) {
+      vm.setAspect(aspect);
+      vm.update(fakeState({ weapon: WEAPON.sidearm }), 1, 0);
+      const root = camera.getObjectByName('PB-01')!;
+      const slide = root.getObjectByName('action') as THREE.Mesh;
+      expect(slide.getObjectByName('sight-inlays')).toBeDefined();
+      expect(Math.abs(root.rotation.y)).toBeLessThan(0.05);
+      const lens = new THREE.PerspectiveCamera(VIEW_FOV, aspect, VIEW_NEAR, 10);
+      const bounds = new THREE.Box3().setFromObject(slide, true);
+      expect(bounds.min.clone().project(lens).y).toBeGreaterThan(-0.85);
+      expect(bounds.max.clone().project(lens).y).toBeLessThan(0);
+      const depth = bodyVertices(camera).map(v => -v.z);
+      expect(Math.min(...depth)).toBeGreaterThan(VIEW_NEAR);
+      const grip = root.getObjectByName('mag')!;
+      expect(new THREE.Box3().setFromObject(grip, true).min.project(lens).y).toBeLessThan(-1);
+    }
+    vm.dispose();
+  });
+
+  it('keeps each long gun fully inside the foreground vertical frustum at hip pose, with a margin', () => {
     const tanHalf = Math.tan(THREE.MathUtils.degToRad(VIEW_FOV / 2)) * 0.96;
-    for (const weapon of [WEAPON.sidearm, WEAPON.carbine, WEAPON.shotgun]) {
+    for (const weapon of [WEAPON.carbine, WEAPON.shotgun]) {
       const { camera, vm } = rig();
       vm.update(fakeState({ weapon }), 0.016, 0);
       for (const v of bodyVertices(camera)) {

@@ -35,10 +35,7 @@ interface WeaponPose {
 
 const POSES: Record<number, WeaponPose> = {
   [WEAPON.sidearm]: {
-    // hip: raised and pulled back so the FULL weapon sits inside the frame
-    // (~40 px bottom margin at 1280×720) instead of clipping through the
-    // bottom edge, while staying left of the ammo readout (scale 0.85 in
-    // update()).
+    // Legacy GLB fallback. The authored PB-01 uses the shoulder pose below.
     hip: [0.3, -0.27, -0.7],
     ads: [0, -0.16, -0.45],
     muzzle: [0, 0.02, -0.2],
@@ -92,7 +89,7 @@ interface WeaponView {
   /** Cabeceo que deja la línea de mira paralela al eje de la cámara. */
   adsPitch?: number;
   points?: THREE.Vector3[];
-  aim?: readonly [number, number];
+  aim?: readonly [number, number, number];
   scale?: number;
   muzzle: THREE.Object3D;
   worldMuzzle: THREE.Object3D;
@@ -151,6 +148,17 @@ const MAX_SCALE = 1.9;
  * FOV needs different camera-local offsets and scales in portrait. */
 function frameModel(view: WeaponView, aspect: number): void {
   if (!view.points) return;
+  // The PB-01 is held at arm's length. Frame the slide from behind, with the
+  // base of the grip below the glove, instead of fitting a side elevation.
+  // Vertical FOV is fixed, so a wider phone gains peripheral vision without
+  // moving the muzzle out toward the controls.
+  if (view.authored && view.pose === POSES[WEAPON.sidearm]) {
+    const offset = Math.min(0.45, aspect * 0.31);
+    view.scale = 1.84;
+    view.aim = [0.19, 0.008, 0.18];
+    alignSights(view, { ...view.pose, hip: [offset, -0.328, -1] });
+    return;
+  }
   const fx = TAN_HALF * aspect;
   const fy = TAN_HALF;
   const x = aspect < 1 ? 0.44 : 0.45;
@@ -183,7 +191,7 @@ function frameModel(view: WeaponView, aspect: number): void {
     scale = Math.min(scale * THREE.MathUtils.clamp(fit, 0.75, 1.25), MAX_SCALE);
   }
   view.modelPose = { ...view.pose, hip: [position.x, position.y, position.z], ads: [0, -0.13, -0.79] };
-  view.aim = [euler.x, euler.y];
+  view.aim = [euler.x, euler.y, euler.z];
   view.scale = scale;
   if (view.authored) alignSights(view, view.modelPose);
 }
@@ -331,9 +339,10 @@ export class Viewmodel {
           // Advance the FX socket along the same bore to clear the collar lip.
           anchor.position.z -= (COLLAR_FRONT + 0.004) * model.scale.z;
           view.points = meshPoints(carrier);
-          frameModel(view, this.aspect);
           disposeMeshes(view.root, this.shared, false);
           view.authored = undefined;
+          view.adsPitch = undefined;
+          frameModel(view, this.aspect);
           view.root.clear().add(carrier);
           view.root.rotation.order = 'YXZ';
           view.muzzle = anchor;
@@ -423,7 +432,7 @@ export class Viewmodel {
       (view.aim?.[0] ?? 0) * hip + (view.adsPitch ?? 0.08) * ads + kick * 0.75 + reload.tilt * RELOAD_PITCH
         - reload.jolt * 0.02 - tuck * TUCK_PITCH + move.pitch,
       (view.aim?.[1] ?? 0) * hip + move.yaw,
-      HIP_ROLL * hip + bobY * 0.4 + reload.tilt * RELOAD_ROLL + move.roll,
+      (view.aim?.[2] ?? HIP_ROLL) * hip + bobY * 0.4 + reload.tilt * RELOAD_ROLL + move.roll,
     );
     const size = view.scale ?? VIEWMODEL_SCALE * this.screenScale;
     view.root.scale.setScalar((view.authored ? THREE.MathUtils.lerp(size, ADS_SCALE, ads) : size) * reach);

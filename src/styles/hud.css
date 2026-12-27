@@ -168,11 +168,6 @@
   .hud__block--objective > .hud__kicker {
     color: var(--text);
   }
-
-  /* La tarjeta es más alta que el bloque anterior: los terminales bajan para no tocarla. */
-  .hud__objective-track {
-    top: calc(124px + var(--safe-t));
-  }
 }
 
 @media (max-width: 1100px) {
@@ -285,6 +280,14 @@
   align-items: center;
   gap: var(--dist);
   width: min(300px, 40vw);
+}
+
+/* En las tabletas anchas el sector ocupa el espacio que queda entre
+   el minimapa y los 150 px de la mitad izquierda de la barra de terminales. */
+@media (min-width: 1101px) and (min-height: 461px) {
+  .hud__block--sector {
+    max-width: calc(50vw - 192px - var(--safe-l) - 150px - 12px);
+  }
 }
 
 .hud__objective-track .hud__kicker {

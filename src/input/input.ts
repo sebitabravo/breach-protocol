@@ -138,6 +138,8 @@ export class InputManager {
     this.canvas.addEventListener('pointerdown', this.onCanvasPointerDown);
     this.canvas.addEventListener('contextmenu', this.preventDefault);
     this.canvas.addEventListener('mousemove', this.onMouseMove);
+    this.canvas.addEventListener('mousedown', this.onMouseDown);
+    window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('pointermove', this.onWindowPointerMove, { passive: true });
     const touchLayer = document.getElementById('touch-layer');
     touchLayer?.addEventListener('pointerdown', this.onTouchLayerDown);
@@ -162,6 +164,8 @@ export class InputManager {
     this.canvas.removeEventListener('pointerdown', this.onCanvasPointerDown);
     this.canvas.removeEventListener('contextmenu', this.preventDefault);
     this.canvas.removeEventListener('mousemove', this.onMouseMove);
+    this.canvas.removeEventListener('mousedown', this.onMouseDown);
+    window.removeEventListener('mouseup', this.onMouseUp);
     window.removeEventListener('pointermove', this.onWindowPointerMove);
     const touchLayer = document.getElementById('touch-layer');
     touchLayer?.removeEventListener('pointerdown', this.onTouchLayerDown);
@@ -339,6 +343,24 @@ export class InputManager {
     this.reset();
   };
 
+  // Pointer events only signal the first button down and the last button up.
+  // Mouse events report each button, even while the other is held under pointer lock.
+  private onMouseDown = (event: MouseEvent): void => {
+    if (this.usingTouch || !this.hooks.isPlaying()) return;
+    if (event.button === 0) {
+      this.fireHeld = true;
+      this.fireBuffer.press();
+    } else if (event.button === 2) {
+      this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, true);
+    }
+  };
+
+  private onMouseUp = (event: MouseEvent): void => {
+    if (this.usingTouch) return;
+    if (event.button === 0) this.fireHeld = false;
+    if (event.button === 2) this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, false);
+  };
+
   private onMouseMove = (event: MouseEvent): void => {
     if (!this.pointerLocked || this.usingTouch) return;
     this.lookX += event.movementX;
@@ -378,12 +400,6 @@ export class InputManager {
   private onCanvasPointerDown = (event: PointerEvent): void => {
     this.markTouch(event);
     if (event.pointerType === 'mouse') {
-      if (event.button === 0) {
-        this.fireHeld = true;
-        this.fireBuffer.press();
-      } else if (event.button === 2) {
-        this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, true);
-      }
       if (!this.pointerLocked) {
         void this.requestPointerLock();
       }
@@ -457,9 +473,9 @@ export class InputManager {
   };
 
   private onWindowPointerUp = (event: PointerEvent): void => {
-    if (event.pointerType === 'mouse' && event.button === 0) this.fireHeld = false;
-    if (event.pointerType === 'mouse' && event.button === 2) {
-      this.adsHeld = nextAdsHeld(this.adsHeld, this.settings.adsToggle, false);
+    if (event.pointerType === 'mouse' && event.type === 'pointercancel') {
+      this.fireHeld = this.adsHeld = false;
+      this.fireBuffer.clear();
     }
     const button = this.tapPointers.get(event.pointerId);
     if (button) {
